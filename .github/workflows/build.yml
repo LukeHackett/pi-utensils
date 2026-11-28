@@ -78,6 +78,8 @@ jobs:
         uses: EnricoMi/publish-unit-test-result-action@v2.26.0
         with:
           files: junit.xml
+          # Prevents attaching test report to the wrong workflow.
+          check_run: false 
       - name: Publish coverage report
         if: ${{ !cancelled() }}
         uses: davelosert/vitest-coverage-report-action@v2.13.2
