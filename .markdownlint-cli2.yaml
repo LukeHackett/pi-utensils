@@ -1,0 +1,12 @@
+globs:
+  - "**/*.md"
+
+ignores:
+  - "node_modules/**"
+
+config:
+  default: true
+  # Prose lines are not hard-wrapped.
+  MD013: false
+  # Skill and prompt files often start with front matter, not an H1.
+  MD041: false

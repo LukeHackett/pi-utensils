@@ -1,0 +1,77 @@
+{
+  "name": "@lukehackett/pi-utensils",
+  "version": "0.0.0",
+  "description": "A Pi package of extensions, skills, and prompts for everyday development",
+  "author": "Luke Hackett",
+  "license": "MIT",
+  "funding": "https://github.com/sponsors/LukeHackett",
+  "homepage": "https://github.com/LukeHackett/pi-utensils#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LukeHackett/pi-utensils.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LukeHackett/pi-utensils/issues"
+  },
+  "keywords": [
+    "pi-package"
+  ],
+  "type": "module",
+  "files": [
+    "extensions",
+    "skills",
+    "prompts",
+    "CHANGELOG.md",
+    "!**/*.test.ts",
+    "!**/.gitkeep"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "prompts": [
+      "./prompts"
+    ]
+  },
+  "scripts": {
+    "lint": "npm run lint:biome && npm run lint:md",
+    "lint:biome": "biome ci .",
+    "lint:biome:sarif": "biome ci --reporter=default --reporter=sarif --reporter-file=biome.sarif .",
+    "lint:biome:fix": "biome check --write .",
+    "lint:md": "markdownlint-cli2",
+    "lint:md:fix": "markdownlint-cli2 --fix",
+    "spell": "cspell --no-progress .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:ci": "vitest run --coverage.enabled --reporter=default --reporter=junit --outputFile.junit=junit.xml",
+    "test:watch": "vitest watch --coverage",
+    "validate": "npm run lint && npm run spell && npm run typecheck"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-agent-core": "*",
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "cspell": "10.5.2",
+    "markdownlint-cli2": "0.24.2",
+    "typebox": "1.4.7",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

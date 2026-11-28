@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in Pi Utensils is not working as expected
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please check the [existing issues](https://github.com/LukeHackett/pi-utensils/issues) first.
+        Report security vulnerabilities privately, not here.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: List the steps, prompts, or commands that trigger the problem.
+      placeholder: |
+        1. Run `pi ...`
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: package-version
+    attributes:
+      label: Pi Utensils version
+      description: Shown by `pi list`, or the git ref if you installed from GitHub.
+    validations:
+      required: true
+  - type: input
+    id: pi-version
+    attributes:
+      label: Pi version
+      description: Run `pi --version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Node.js version and operating system
+      placeholder: Node.js 24.x on macOS 15
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Paste any relevant output. It is rendered as code, so no backticks are needed.
+      render: shell

@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest a new extension, skill, prompt, or improvement
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion. Please check the [existing issues](https://github.com/LukeHackett/pi-utensils/issues) first.
+  - type: dropdown
+    id: type
+    attributes:
+      label: What kind of change is this?
+      description: See the README for guidance on choosing between a skill, a prompt, and an extension.
+      options:
+        - Extension (deterministic code, tools, or event hooks)
+        - Skill (multi-step instructions Pi applies automatically)
+        - Prompt (slash-command template)
+        - Improvement to an existing resource
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation you are in and why it is painful today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other approaches or workarounds you have tried.

@@ -1,0 +1,17 @@
+# EditorConfig: https://editorconfig.org
+# Mirrors biome.json (formatter) and .markdownlint-cli2.yaml.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+# Matches formatter.lineWidth in biome.json.
+max_line_length = 100
+
+# Prose lines are not hard-wrapped (MD013 is disabled in .markdownlint-cli2.yaml).
+[*.md]
+max_line_length = off

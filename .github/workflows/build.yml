@@ -1,0 +1,99 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup NodeJS
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Biome (lint + format + JSON)
+        run: npm run lint:biome:sarif
+      - name: Publish Biome SARIF report
+        # Fork PRs get a read-only token, so they cannot upload code scanning results.
+        if: >-
+          !cancelled()
+          && hashFiles('biome.sarif') != ''
+          && (github.event_name == 'push'
+          || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@v4.39.5
+        with:
+          sarif_file: biome.sarif
+      # The remaining checks run even when an earlier one fails, so a single run
+      # reports every problem instead of stopping at the first.
+      - name: Markdown lint
+        if: ${{ !cancelled() }}
+        run: npm run lint:md
+      - name: Spell check
+        if: ${{ !cancelled() }}
+        run: npm run spell
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup NodeJS
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm run test:ci
+      - name: Publish test results
+        # Fork PRs get a read-only token, so they cannot create checks or comments.
+        if: >-
+          !cancelled()
+          && (github.event_name == 'push'
+          || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: EnricoMi/publish-unit-test-result-action@v2.26.0
+        with:
+          files: junit.xml
+      - name: Publish coverage report
+        # Fork PRs get a read-only token, so they cannot post comments.
+        if: >-
+          !cancelled()
+          && (github.event_name == 'push'
+          || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: davelosert/vitest-coverage-report-action@v2.13.2

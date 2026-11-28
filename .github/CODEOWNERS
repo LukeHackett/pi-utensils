@@ -1,0 +1,8 @@
+# CODEOWNERS
+#
+# Combined with branch protection on `main` (Settings → Branches → Require
+# review from Code Owners), this enforces owner review on every change.
+#
+# Syntax: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+* @LukeHackett

@@ -1,0 +1,25 @@
+### macOS ###
+.DS_Store
+
+### Node ###
+*.log
+npm-debug.log*
+node_modules/
+
+### tmp ###
+/tmp/
+
+### Secrets ###
+.env
+.env.*
+!.env.example
+
+### npm pack ###
+*.tgz
+
+### Test ###
+coverage
+
+### Reports ###
+*.sarif
+junit.xml
