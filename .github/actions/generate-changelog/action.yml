@@ -17,8 +17,6 @@ runs:
     - name: Generate CHANGELOG.md
       shell: bash
       env:
-        # gh uses GH_TOKEN to download the tool. changelog-from-release uses GITHUB_TOKEN to read releases.
-        GH_TOKEN: ${{ inputs.github-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         CHANGELOG_FROM_RELEASE_VERSION: ${{ inputs.version }}
       run: |
