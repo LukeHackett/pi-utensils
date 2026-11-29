@@ -1,0 +1,35 @@
+name: Generate changelog
+description: >-
+  Generate CHANGELOG.md from the repository's published GitHub Releases using
+  rhysd/changelog-from-release. The file is written to the working directory and is not committed.
+
+inputs:
+  github-token:
+    description: Token used to download changelog-from-release and read the repository's releases
+    required: true
+  version:
+    description: Version of rhysd/changelog-from-release to install, without the leading "v"
+    default: "3.9.1"
+
+runs:
+  using: composite
+  steps:
+    - name: Generate CHANGELOG.md
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        CHANGELOG_FROM_RELEASE_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        # The binary is run by its full path instead of being added to PATH through GITHUB_PATH.
+        dir="${RUNNER_TEMP}/changelog-from-release"
+        mkdir -p "$dir"
+        gh release download "v${CHANGELOG_FROM_RELEASE_VERSION}" \
+          --repo rhysd/changelog-from-release \
+          --pattern '*_linux_amd64.tar.gz' \
+          --dir "$dir"
+        tar -xzf "$dir"/*_linux_amd64.tar.gz -C "$dir"
+        {
+          printf '# Changelog\n\n'
+          "$dir/changelog-from-release" -l 2 -d=false -p -e '^v\d+\.\d+\.\d+'
+        } > CHANGELOG.md

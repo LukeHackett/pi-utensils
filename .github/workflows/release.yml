@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  release:
+    types:
+      - published
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Lets npm exchange the workflow's OIDC token for publish rights (trusted publishing) and sign provenance.
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup NodeJS
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # No dependency cache: a poisoned cache could end up in the published package.
+          package-manager-cache: false
+      - name: Validate tag
+        id: tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if [[ ! "$TAG" =~ $semver ]]; then
+            echo "::error::Tag '$TAG' is not valid semver (expected vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-prerelease)"
+            exit 1
+          fi
+          version="${TAG#v}"
+          if [[ "$version" == *-* ]]; then
+            tag_is_prerelease=true
+            dist_tag=next
+          else
+            tag_is_prerelease=false
+            dist_tag=latest
+          fi
+          if [[ "$tag_is_prerelease" != "$IS_PRERELEASE" ]]; then
+            echo "::error::Tag '$TAG' and the release's pre-release flag ($IS_PRERELEASE) disagree"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate
+        run: npm run validate
+      - name: Test
+        run: npm test
+      # CHANGELOG.md is generated from the GitHub Releases and is never committed. It is listed in
+      # package.json "files", so it ships in the npm package.
+      - name: Generate CHANGELOG.md
+        uses: ./.github/actions/generate-changelog
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set package version
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: npm version "$VERSION" --no-git-tag-version
+      - name: Publish to npm
+        env:
+          DIST_TAG: ${{ steps.tag.outputs.dist_tag }}
+        run: npm publish --provenance --tag "$DIST_TAG"

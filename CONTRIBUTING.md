@@ -77,6 +77,20 @@ If a pull request fits more than one label, it appears under the first matching 
 
 GitHub only lets maintainers add labels, so if you are contributing from a fork, say which label fits best in the pull request description and a maintainer will apply it. Maintainers should check that a label is set before merging.
 
+## Releasing
+
+Maintainers only. The changelog is not stored in the repository. The release workflow generates `CHANGELOG.md` from the GitHub Releases and ships it in the npm package.
+
+1. Make sure `main` is green and every PR since the last release has a label (see [Labelling Pull Requests](#labelling-pull-requests)).
+2. Go to **Releases → Draft a new release**.
+3. Create a new tag named `vMAJOR.MINOR.PATCH`, for example `v1.2.3`, targeting `main`. For a pre-release use `vMAJOR.MINOR.PATCH-NAME.N`, for example `v1.0.0-rc.1`, and tick **Set as a pre-release**.
+4. Click **Generate release notes**, which groups PRs by label using [`.github/release.yml`](./.github/release.yml). Edit the notes if needed. They become this version's changelog entry.
+5. Click **Publish release**.
+
+Publishing triggers the [Release workflow](./.github/workflows/release.yml). It checks the tag is valid semver and matches the pre-release checkbox, runs `npm run validate` and `npm test`, generates `CHANGELOG.md`, sets the package version from the tag, and publishes to npm with provenance. Stable releases go to the `latest` dist-tag and pre-releases go to `next`.
+
+If the workflow fails, fix the cause and re-run it from the Actions tab. The release stays on GitHub, so nothing needs to be recreated. If the tag itself is wrong, delete the release and its tag and start again.
+
 ## Code of Conduct
 
 Please adhere to our [Code of Conduct](./CODE_OF_CONDUCT.md) when interacting with other contributors. We aim to create a respectful and welcoming community for all.
