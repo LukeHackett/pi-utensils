@@ -14,13 +14,16 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install changelog-from-release
+    - name: Generate CHANGELOG.md
       shell: bash
       env:
+        # gh uses GH_TOKEN to download the tool. changelog-from-release uses GITHUB_TOKEN to read releases.
         GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
         CHANGELOG_FROM_RELEASE_VERSION: ${{ inputs.version }}
       run: |
         set -euo pipefail
+        # The binary is run by its full path instead of being added to PATH through GITHUB_PATH.
         dir="${RUNNER_TEMP}/changelog-from-release"
         mkdir -p "$dir"
         gh release download "v${CHANGELOG_FROM_RELEASE_VERSION}" \
@@ -28,14 +31,7 @@ runs:
           --pattern '*_linux_amd64.tar.gz' \
           --dir "$dir"
         tar -xzf "$dir"/*_linux_amd64.tar.gz -C "$dir"
-        echo "$dir" >> "$GITHUB_PATH"
-    - name: Generate CHANGELOG.md
-      shell: bash
-      env:
-        GITHUB_TOKEN: ${{ inputs.github-token }}
-      run: |
-        set -euo pipefail
         {
           printf '# Changelog\n\n'
-          changelog-from-release -l 2 -d=false -p -e '^v\d+\.\d+\.\d+'
+          "$dir/changelog-from-release" -l 2 -d=false -p -e '^v\d+\.\d+\.\d+'
         } > CHANGELOG.md
