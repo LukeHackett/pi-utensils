@@ -23,3 +23,7 @@ coverage
 ### Reports ###
 *.sarif
 junit.xml
+
+### Changelog ###
+# Generated from GitHub Releases during the release workflow.
+/CHANGELOG.md
