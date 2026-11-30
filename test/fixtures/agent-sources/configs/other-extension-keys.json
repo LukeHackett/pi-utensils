@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "somethingElse": "ignored",
+  "otherExtension": {
+    "enabled": true
+  },
+  "agentSources": {
+    "providers": ["github"]
+  }
+}

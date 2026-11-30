@@ -3,6 +3,10 @@ globs:
 
 ignores:
   - "node_modules/**"
+  # Sample repositories used by tests; their content is deliberately unusual.
+  - "test/fixtures/**"
+  # Files Pi stages at runtime when it is run inside this repository.
+  - ".pi/.cache/**"
 
 config:
   default: true
