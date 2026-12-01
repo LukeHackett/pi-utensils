@@ -4,6 +4,21 @@
   "language": "en-GB",
   "dictionaries": ["softwareTerms", "typescript", "npm"],
   "useGitignore": true,
-  "ignorePaths": ["package.json", "package-lock.json", ".git", ".github"],
-  "words": ["davelosert", "lukehackett"]
+  "ignorePaths": [
+    "package.json",
+    "package-lock.json",
+    ".git",
+    ".github",
+    "test/fixtures/**",
+    ".pi/.cache/**"
+  ],
+  "words": [
+    "davelosert",
+    "earendil",
+    "frontmatter",
+    "lukehackett",
+    "opencode",
+    "skiptrust",
+    "unstub"
+  ]
 }

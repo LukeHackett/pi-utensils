@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "agentSources": {
+    "providers": ["github", "opencode"],
+    "skipTrust": false
+  }
+}

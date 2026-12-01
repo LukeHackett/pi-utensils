@@ -30,7 +30,9 @@
 <!-- Core Features -->
 ## Features
 
-Coming Soon!
+- **[Agent sources](./docs/extensions/agent-sources/README.md)**: load the skills and prompts that other agentic tools keep in your repository (GitHub Copilot, OpenCode, Devin), tagged with where they came from.
+
+See the [documentation](./docs/README.md) for the full list.
 
 <!-- Getting Started -->
 ## Installation
@@ -100,6 +102,23 @@ For each resource type (`extensions`, `skills`, `prompts`):
 - Omit the property to load everything.
 - Use `[]` to load none.
 - Use `!pattern` to exclude matches, for example `"!skills/legacy-skill"`.
+
+### Agent sources
+
+Pi reads skills and prompts from its own folders (`.pi`, `.agents/skills`). The `agent-sources` extension also reads the folders other tools use in your repository, for GitHub Copilot (`github`), OpenCode (`opencode`), and Devin (`devin`). Each skill and prompt is tagged with its source, for example `[github] Review the selected code`.
+
+Nothing loads until you turn a provider on. Add the providers you want to `.pi/pi-utensils.json` (or `~/.pi/agent/pi-utensils.json` for every project):
+
+```json
+{
+  "version": 1,
+  "agentSources": {
+    "providers": ["github", "devin", "opencode"]
+  }
+}
+```
+
+Folders are read from the directory you started Pi in, and only for projects Pi trusts. See the [agent-sources documentation](./docs/extensions/agent-sources/README.md) for the folder layout of each provider, all settings, trust, and troubleshooting.
 
 ### Local development
 
