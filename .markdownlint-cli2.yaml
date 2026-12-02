@@ -7,6 +7,8 @@ ignores:
   - "test/fixtures/**"
   # Files Pi stages at runtime when it is run inside this repository.
   - ".pi/.cache/**"
+  # Skills copied unmodified from https://github.com/gradle/gradle-skills (Apache-2.0).
+  - "skills/gradle-wrapper-upgrade/**"
 
 config:
   default: true
