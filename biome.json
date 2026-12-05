@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!package-lock.json", "!test/fixtures"]
+    "includes": [
+      "**",
+      "!package-lock.json",
+      "!test/fixtures",
+      "!skills/gradle-*",
+      "!skills/**/*.md"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
