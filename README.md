@@ -30,7 +30,9 @@
 <!-- Core Features -->
 ## Features
 
-- **[Agent sources](./docs/extensions/agent-sources/README.md)**: load the skills and prompts that other agentic tools keep in your repository (GitHub Copilot, OpenCode, Devin), tagged with where they came from.
+- **[Extensions](./docs/extensions/README.md)**: add behaviour to Pi, for example loading the skills and prompts that other agentic tools keep in your repository.
+- **[Prompts](./docs/prompts/README.md)**: slash commands that you run on demand, such as `/create-skill`.
+- **[Skills](./docs/skills/README.md)**: instructions that Pi loads when a task needs them, covering Git and GitHub, Java and Spring Boot, and code quality.
 
 See the [documentation](./docs/README.md) for the full list.
 

@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
+import { findDocsProblems } from "./support/docs.ts";
 
 const skillsRoot = resolve(import.meta.dirname, "..", "skills");
 
@@ -96,6 +97,10 @@ describe("skills", () => {
 
         expect(missing).toEqual([]);
       });
+    });
+
+    it("is documented", async () => {
+      expect(await findDocsProblems("skills", skillName)).toEqual([]);
     });
 
     it("has a LICENSE that matches the license in SKILL.md", async () => {

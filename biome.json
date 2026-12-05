@@ -11,7 +11,8 @@
       "!package-lock.json",
       "!test/fixtures",
       "!skills/gradle-*",
-      "!skills/**/*.md"
+      "!skills/**/*.md",
+      "!prompts/**/*.md"
     ]
   },
   "formatter": {
