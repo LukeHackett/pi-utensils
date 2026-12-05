@@ -106,7 +106,7 @@ Prefer sharing a container and isolating **data** (truncate/rollback, unique sch
 - [ ] Wait strategy meaningful (module defaults are usually fine; custom for `GenericContainer`).
 - [ ] No fixed host ports; use `getMappedPort`/`getHost`.
 - [ ] Containers shared across classes where possible (singleton).
-- [ ] Integration tests named `*IT` and run by Failsafe (Maven) or a separate Gradle test task, so unit tests stay fast. Failsafe's defaults do not match `*IntegrationTest`; if the project uses that suffix, set Failsafe `<includes>` for it (see `spring-boot-testing`, `references/failsafe-integration-tests.md`).
+- [ ] Integration tests named `*IT` and run by Failsafe (Maven) or a separate Gradle test task, so unit tests stay fast. Failsafe's defaults do not match `*IntegrationTest`; if the project uses that suffix, set Failsafe `<includes>` for it (see the Failsafe integration tests reference in the `spring-boot-testing` skill).
 - [ ] No secrets or real credentials in test containers.
 - [ ] CI runner has Docker; log output is captured on failure.
 

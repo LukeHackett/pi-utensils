@@ -16,3 +16,11 @@ config:
   MD013: false
   # Skill and prompt files often start with front matter, not an H1.
   MD041: false
+  # The lean-comments skill repeats a heading under different parents.
+  MD024:
+    siblings_only: true
+  # The lean-comments skill wraps its examples in <examples> and <example> tags.
+  MD033:
+    allowed_elements:
+      - examples
+      - example
