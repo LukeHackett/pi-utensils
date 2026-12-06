@@ -65,13 +65,13 @@
     "typebox": "*"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@biomejs/biome": "2.6.10",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
-    "cspell": "10.6.0",
+    "cspell": "10.7.0",
     "markdownlint-cli2": "0.24.2",
-    "typebox": "1.4.7",
+    "typebox": "1.4.8",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
