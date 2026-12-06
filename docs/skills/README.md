@@ -8,6 +8,7 @@ Skills are folders of instructions that Pi loads when a task needs them.
 | [gh-cli](./gh-cli/README.md)                                 | Rules for running the GitHub CLI correctly, with verified commands.                     |
 | [gh-raise-pr](./gh-raise-pr/README.md)                       | Opens a pull request with a Conventional Commits title and a description from the diff. |
 | [gh-resolve-issue](./gh-resolve-issue/README.md)             | Reads a GitHub issue, plans the fix with your approval, and implements it.              |
+| [gh-review-pr](./gh-review-pr/README.md)                     | Reviews a pull request and leaves inline comments in a pending review.                  |
 | [gh-triage-pr-comments](./gh-triage-pr-comments/README.md)   | Triages pull request review feedback and plans the fixes.                               |
 | [git-branch](./git-branch/README.md)                         | Creates a branch named to the Conventional Branch specification.                        |
 | [git-commit](./git-commit/README.md)                         | Makes Conventional Commits from the diff.                                               |
