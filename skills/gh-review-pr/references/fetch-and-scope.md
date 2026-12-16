@@ -37,6 +37,8 @@ Find who is signed in, and compare it with `author.login` without regard to case
 gh api user --jq '.login'
 ```
 
+The signed-in user is the exact output of this command, and nothing else. Never take it from the operating system account or from Git. Do not use `whoami`, `$USER`, the home directory name, `git config user.name`, or `git config user.email`. These often differ from the GitHub login (for example `jsmith` locally and `JaneSmith-dev` on GitHub), and a wrong value hides a self-review.
+
 If the two are the same, this is a self-review. Skip the next check, and post nothing later.
 
 Otherwise, list the pending reviews. GitHub shows a pending review only to its author, so this lists the reviews of the signed-in user:
