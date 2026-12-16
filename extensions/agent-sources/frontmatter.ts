@@ -69,8 +69,7 @@ export function tagPromptFile(content: string, providerId: string): TagResult {
 }
 
 type Parsed =
-  | { ok: true; frontmatter: Record<string, unknown>; body: string }
-  | { ok: false; reason: string };
+  { ok: true; frontmatter: Record<string, unknown>; body: string } | { ok: false; reason: string };
 
 function parse(content: string): Parsed {
   try {
