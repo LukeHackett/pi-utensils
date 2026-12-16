@@ -6,7 +6,7 @@ compatibility: 'Requires Git and the GitHub CLI (`gh`), authenticated with `gh a
 allowed-tools: shell(git:*) shell(gh:*)
 metadata:
   author: Luke Hackett
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Raise a Pull Request
@@ -42,6 +42,8 @@ gh pr view --json url,state --jq '"[\(.state)] \(.url)"'
 - If `gh` is not installed, print the URL `https://github.com/<owner>/<repo>/compare/<base>...<branch>` and ask the user to open it. Stop there.
 
 In the rest of this skill, `<base>` is the base branch and `<user>` is the GitHub user name.
+
+`<user>` is the exact output of `gh api user --jq '.login'`, and nothing else. Never take it from the operating system account or from Git. Do not use `whoami`, `$USER`, the home directory name, `git config user.name`, `git config user.email`, or the author of the commits. These often differ from the GitHub login (for example `jsmith` locally and `JaneSmith-dev` on GitHub). Copy the value of the `gh api user` output character for character, including its letter case.
 
 ### 2. Check the branch
 
@@ -151,7 +153,7 @@ Always end the description with this note, under a horizontal rule, after all te
 _This pull request was raised by an AI agent under the instruction of @<user>._
 ```
 
-Replace `<user>` with the GitHub user name from step 1.
+Replace `<user>` with the GitHub login from step 1, which is the output of `gh api user --jq '.login'`. Do not substitute the local account name or the Git `user.name`. If the step 1 output is no longer in your context, run `gh api user --jq '.login'` again instead of guessing.
 
 ### 7. Open the pull request
 

@@ -6,7 +6,7 @@ compatibility: 'Requires the GitHub CLI (`gh`) 2.94.0 or later, authenticated wi
 allowed-tools: shell(gh:*) shell(jq:*) shell(mktemp:*)
 metadata:
   author: Luke Hackett
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 # Review a Pull Request
 
