@@ -62,14 +62,41 @@ function readQuoted(lines: string[], start: number, first: string, quote: '"' | 
   }
 }
 
+/** One `KEY=value` entry and the lines it occupies (zero-based, inclusive). */
+export interface Assignment {
+  key: string;
+  value: string;
+  startLine: number;
+  endLine: number;
+}
+
+/** Returns a message when `key` cannot be used as a variable name, otherwise undefined. */
+export function validateKeyName(key: string): string | undefined {
+  if (!KEY_RE.test(key)) {
+    return "invalid variable name";
+  }
+  if (key.startsWith("PI_")) {
+    return "names starting with PI_ are reserved";
+  }
+  return undefined;
+}
+
+/** Splits text into the lines that `locateAssignments` reports positions for. */
+export function splitLines(text: string): string[] {
+  return text.replace(/^\uFEFF/, "").split("\n");
+}
+
 /**
- * Parses dotenv text. Supports `export KEY=value`, single and double quotes (which may span
- * lines), and `#` comments. Error messages carry line numbers only, never values.
+ * Finds every valid assignment, in file order, together with the lines it spans. Error messages
+ * carry line numbers only, never values.
  */
-export function parseDotenv(text: string): ParseResult {
-  const vars = new Map<string, string>();
+export function locateAssignments(text: string): {
+  assignments: Assignment[];
+  errors: ParseError[];
+} {
+  const assignments: Assignment[] = [];
   const errors: ParseError[] = [];
-  const lines = text.replace(/^\uFEFF/, "").split("\n");
+  const lines = splitLines(text);
   for (let i = 0; i < lines.length; i++) {
     const lineNo = i + 1;
     const line = (lines[i] ?? "").trim().replace(/^export\s+/, "");
@@ -83,17 +110,19 @@ export function parseDotenv(text: string): ParseResult {
       errors.push({ line: lineNo, message: "expected KEY=value" });
       continue;
     }
-    if (!KEY_RE.test(key)) {
-      errors.push({ line: lineNo, message: "invalid variable name" });
-      continue;
-    }
-    if (key.startsWith("PI_")) {
-      errors.push({ line: lineNo, message: "names starting with PI_ are reserved" });
+    const keyError = validateKeyName(key);
+    if (keyError) {
+      errors.push({ line: lineNo, message: keyError });
       continue;
     }
     const quote = rest.startsWith('"') ? '"' : rest.startsWith("'") ? "'" : undefined;
     if (!quote) {
-      vars.set(key, rest.replace(/\s+#.*$/, "").trim());
+      assignments.push({
+        key,
+        value: rest.replace(/\s+#.*$/, "").trim(),
+        startLine: i,
+        endLine: i,
+      });
       continue;
     }
     const quoted = readQuoted(lines, i, rest, quote);
@@ -101,8 +130,21 @@ export function parseDotenv(text: string): ParseResult {
       errors.push({ line: lineNo, message: quoted.error });
       continue;
     }
-    vars.set(key, quoted.value);
+    assignments.push({ key, value: quoted.value, startLine: i, endLine: quoted.lastLine });
     i = quoted.lastLine;
+  }
+  return { assignments, errors };
+}
+
+/**
+ * Parses dotenv text. Supports `export KEY=value`, single and double quotes (which may span
+ * lines), and `#` comments. A later duplicate wins.
+ */
+export function parseDotenv(text: string): ParseResult {
+  const { assignments, errors } = locateAssignments(text);
+  const vars = new Map<string, string>();
+  for (const assignment of assignments) {
+    vars.set(assignment.key, assignment.value);
   }
   return { vars, errors };
 }
