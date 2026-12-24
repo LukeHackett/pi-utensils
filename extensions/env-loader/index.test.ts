@@ -1,0 +1,305 @@
+import { chmod, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useTempDirs } from "../../test/support/fixtures.ts";
+import envLoader from "./index.ts";
+
+const { makeTempDir } = useTempDirs();
+
+// biome-ignore lint/suspicious/noExplicitAny: handlers have per-event types that the fake ignores
+type Handler = (event: any, ctx: any) => any;
+
+interface Harness {
+  agentDir: string;
+  handlers: Map<string, Handler>;
+  tools: { name: string }[];
+  command: { handler: Handler; getArgumentCompletions: (prefix: string) => unknown };
+  notify: ReturnType<typeof vi.fn>;
+  ctx: ExtensionContext;
+  noUiCtx: ExtensionContext;
+  start(): Promise<void>;
+}
+
+const SECRET = "s3cr3t-value-123";
+
+async function harness(envText?: string): Promise<Harness> {
+  const agentDir = await makeTempDir();
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+  if (envText !== undefined) {
+    await writeFile(join(agentDir, "env"), envText);
+    await chmod(join(agentDir, "env"), 0o600);
+  }
+  const handlers = new Map<string, Handler>();
+  const tools: { name: string }[] = [];
+  let command: Harness["command"] | undefined;
+  const pi = {
+    on: (name: string, handler: Handler) => handlers.set(name, handler),
+    registerTool: (tool: { name: string }) => tools.push(tool),
+    registerCommand: (_name: string, options: Harness["command"]) => {
+      command = options;
+    },
+  } as unknown as ExtensionAPI;
+  envLoader(pi);
+  const notify = vi.fn();
+  const ctx = {
+    hasUI: true,
+    cwd: agentDir,
+    ui: { notify, theme: { fg: (_c: string, t: string) => t } },
+  } as unknown as ExtensionContext;
+  const noUiCtx = { hasUI: false, cwd: agentDir } as unknown as ExtensionContext;
+  return {
+    agentDir,
+    handlers,
+    tools,
+    command: command as Harness["command"],
+    notify,
+    ctx,
+    noUiCtx,
+    start: async () => {
+      await handlers.get("session_start")?.({ type: "session_start" }, ctx);
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.stubEnv("HOME", process.env.HOME ?? "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+const textResult = (text: string, extra: Record<string, unknown> = {}) => ({
+  toolName: "read",
+  input: {},
+  content: [{ type: "text", text }],
+  isError: false,
+  ...extra,
+});
+
+describe("registration", () => {
+  it("registers the bash tool, the command and the event handlers", async () => {
+    const h = await harness();
+    expect(h.tools.map((t) => t.name)).toEqual(["bash"]);
+    expect([...h.handlers.keys()].sort()).toEqual([
+      "session_shutdown",
+      "session_start",
+      "tool_call",
+      "tool_result",
+      "user_bash",
+    ]);
+  });
+});
+
+describe("session_start", () => {
+  it("warns when the env file is missing", async () => {
+    const h = await harness();
+    await h.start();
+    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("no env file"), "warning");
+  });
+
+  it("stays quiet when the file loads cleanly", async () => {
+    const h = await harness("A=1\n");
+    await h.start();
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it("warns about expiring tokens", async () => {
+    const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+    const token = `${enc({ alg: "x" })}.${enc({ exp: 1 })}.c2ln`;
+    const h = await harness(`T=${token}\n`);
+    await h.start();
+    expect(h.notify).toHaveBeenCalledWith(expect.stringMatching(/^env: T expired/), "warning");
+  });
+
+  it("does not notify without a UI", async () => {
+    const h = await harness();
+    await h.handlers.get("session_start")?.({}, h.noUiCtx);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+});
+
+describe("tool_call guard", () => {
+  const call = (h: Harness, event: Record<string, unknown>, ctx = h.ctx) =>
+    h.handlers.get("tool_call")?.(event, ctx);
+
+  it("blocks reading the env file and tells the user", async () => {
+    const h = await harness("A=1\n");
+    await h.start();
+    const result = await call(h, {
+      toolName: "read",
+      input: { path: join(h.agentDir, "env") },
+    });
+    expect(result).toMatchObject({
+      block: true,
+      reason: expect.stringContaining("path is protected"),
+    });
+    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("blocked read"), "warning");
+  });
+
+  it("blocks bash commands that dump the environment, even without a UI", async () => {
+    const h = await harness("A=1\n");
+    await h.start();
+    const result = await call(h, { toolName: "bash", input: { command: "printenv" } }, h.noUiCtx);
+    expect(result).toMatchObject({ block: true });
+  });
+
+  it("follows the env path from the config after loading", async () => {
+    const h = await harness();
+    const custom = join(h.agentDir, "custom-env");
+    await writeFile(custom, "A=1\n");
+    await writeFile(
+      join(h.agentDir, "pi-utensils.json"),
+      JSON.stringify({ envLoader: { path: custom } }),
+    );
+    await h.start();
+    expect(await call(h, { toolName: "read", input: { path: custom } })).toMatchObject({
+      block: true,
+    });
+  });
+
+  it("allows ordinary calls", async () => {
+    const h = await harness("A=1\n");
+    await h.start();
+    expect(await call(h, { toolName: "bash", input: { command: "ls" } })).toBeUndefined();
+    expect(await call(h, { toolName: "read", input: { path: "README.md" } })).toBeUndefined();
+  });
+});
+
+describe("tool_result redaction", () => {
+  const result = (h: Harness, event: Record<string, unknown>) =>
+    h.handlers.get("tool_result")?.(event, h.ctx);
+
+  it("redacts secrets in text, structured content and details", async () => {
+    const h = await harness(`API_TOKEN=${SECRET}\n`);
+    await h.start();
+    const out = await result(
+      h,
+      textResult(`leak ${SECRET}`, {
+        structuredContent: { v: SECRET },
+        details: { note: [SECRET] },
+      }),
+    );
+    expect(out).toEqual({
+      content: [{ type: "text", text: "leak [REDACTED:API_TOKEN]" }],
+      structuredContent: { v: "[REDACTED:API_TOKEN]" },
+      details: { note: ["[REDACTED:API_TOKEN]"] },
+    });
+  });
+
+  it("leaves non-text parts alone", async () => {
+    const h = await harness(`API_TOKEN=${SECRET}\n`);
+    await h.start();
+    const image = { type: "image", data: "x", mimeType: "image/png" };
+    const out = await result(h, {
+      ...textResult(SECRET),
+      content: [image, { type: "text", text: SECRET }],
+    });
+    expect(out.content[0]).toBe(image);
+  });
+
+  it("returns nothing when there is nothing to change", async () => {
+    const h = await harness(`API_TOKEN=${SECRET}\n`);
+    await h.start();
+    expect(await result(h, textResult("clean"))).toBeUndefined();
+  });
+
+  it("does nothing without secrets, except filtering searches", async () => {
+    const h = await harness("PLAIN=1\n");
+    await h.start();
+    expect(await result(h, textResult("anything"))).toBeUndefined();
+  });
+
+  it("drops lines from the env file in grep results, including directory searches", async () => {
+    const h = await harness("PLAIN=1\n");
+    await h.start();
+    const out = await result(h, {
+      toolName: "grep",
+      input: { path: h.agentDir },
+      content: [{ type: "text", text: "env:1: PLAIN=1\nother.txt:2: hi" }],
+      isError: false,
+    });
+    expect(out.content).toEqual([{ type: "text", text: "other.txt:2: hi" }]);
+  });
+
+  it("withholds output when redaction fails", async () => {
+    const h = await harness(`API_TOKEN=${SECRET}\n`);
+    await h.start();
+    const out = await result(h, { toolName: "read", input: {}, content: null, isError: false });
+    expect(out).toEqual({
+      content: [{ type: "text", text: "[output withheld: env redaction failed]" }],
+      isError: true,
+    });
+  });
+});
+
+describe("user_bash", () => {
+  it("does nothing when nothing is loaded", async () => {
+    const h = await harness();
+    await h.start();
+    expect(h.handlers.get("user_bash")?.({}, h.ctx)).toBeUndefined();
+  });
+
+  it("supplies the wrapped operations when variables are loaded", async () => {
+    const h = await harness("A=1\n");
+    await h.start();
+    expect(h.handlers.get("user_bash")?.({}, h.ctx)).toEqual({
+      operations: { exec: expect.any(Function) },
+    });
+  });
+});
+
+describe("session_shutdown", () => {
+  it("forgets loaded values", async () => {
+    const h = await harness(`API_TOKEN=${SECRET}\n`);
+    await h.start();
+    h.handlers.get("session_shutdown")?.({}, h.ctx);
+    expect(h.handlers.get("user_bash")?.({}, h.ctx)).toBeUndefined();
+    expect(await h.handlers.get("tool_result")?.(textResult(SECRET), h.ctx)).toBeUndefined();
+  });
+});
+
+describe("/env command", () => {
+  it("completes sub-commands", async () => {
+    const h = await harness();
+    expect(h.command.getArgumentCompletions("r")).toEqual([{ value: "reload", label: "reload" }]);
+    expect(h.command.getArgumentCompletions("")).toHaveLength(2);
+    expect(h.command.getArgumentCompletions("x")).toBeNull();
+  });
+
+  it("lists names without values; list is the default", async () => {
+    const h = await harness(`API_TOKEN=${SECRET}\n`);
+    await h.start();
+    await h.command.handler(undefined, h.ctx);
+    await h.command.handler("list", h.ctx);
+    expect(h.notify).toHaveBeenCalledTimes(2);
+    for (const [message, level] of h.notify.mock.calls) {
+      expect(message).toContain("API_TOKEN  redacted");
+      expect(message).not.toContain(SECRET);
+      expect(level).toBe("info");
+    }
+  });
+
+  it("reloads the file and shows the result once", async () => {
+    const h = await harness("A_ONE=1\n");
+    await h.start();
+    await writeFile(join(h.agentDir, "env"), "A_ONE=1\nA_TWO=2\n");
+    await h.command.handler("reload", h.ctx);
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    expect(h.notify.mock.calls[0]?.[0]).toContain("A_TWO");
+  });
+
+  it("warns when the file is missing", async () => {
+    const h = await harness();
+    await h.command.handler("reload", h.ctx);
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    expect(h.notify.mock.calls[0]?.[1]).toBe("warning");
+  });
+
+  it("shows usage for an unknown sub-command", async () => {
+    const h = await harness();
+    await h.command.handler("nope", h.ctx);
+    expect(h.notify).toHaveBeenCalledWith("Usage: /env list | /env reload", "warning");
+  });
+});
