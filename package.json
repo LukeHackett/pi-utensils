@@ -55,7 +55,8 @@
     "test": "vitest run",
     "test:ci": "vitest run --coverage.enabled --reporter=default --reporter=junit --outputFile.junit=junit.xml",
     "test:watch": "vitest watch --coverage",
-    "validate": "npm run lint && npm run spell && npm run typecheck"
+    "validate": "npm run lint && npm run spell && npm run typecheck",
+    "pi:scratch": "bash scripts/pi-scratch.sh"
   },
   "peerDependencies": {
     "@earendil-works/pi-agent-core": "*",

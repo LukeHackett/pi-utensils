@@ -105,23 +105,6 @@ For each resource type (`extensions`, `skills`, `prompts`):
 - Use `[]` to load none.
 - Use `!pattern` to exclude matches, for example `"!skills/legacy-skill"`.
 
-### Agent sources
-
-Pi reads skills and prompts from its own folders (`.pi`, `.agents/skills`). The `agent-sources` extension also reads the folders other tools use in your repository, for GitHub Copilot (`github`), OpenCode (`opencode`), and Devin (`devin`). Each skill and prompt is tagged with its source, for example `[github] Review the selected code`.
-
-Nothing loads until you turn a provider on. Add the providers you want to `.pi/pi-utensils.json` (or `~/.pi/agent/pi-utensils.json` for every project):
-
-```json
-{
-  "version": 1,
-  "agentSources": {
-    "providers": ["github", "devin", "opencode"]
-  }
-}
-```
-
-Folders are read from the directory you started Pi in, and only for projects Pi trusts. See the [agent-sources documentation](./docs/extensions/agent-sources/README.md) for the folder layout of each provider, all settings, trust, and troubleshooting.
-
 ### Local development
 
 To work on Pi Utensils itself, clone the repository and install it from the local path. Pi loads it in place without copying, so changes take effect after `/reload`.
@@ -130,6 +113,24 @@ To work on Pi Utensils itself, clone the repository and install it from the loca
 git clone https://github.com/LukeHackett/pi-utensils.git
 pi install ./pi-utensils
 ```
+
+#### Try it in a throwaway Pi
+
+To test the package end to end without touching your own Pi setup, run it in a scratch Pi:
+
+```bash
+npm run pi:scratch
+```
+
+This creates a scratch agent directory in your temp folder, copies your Pi login and your `env` file into it (or creates an empty `env` file if you have none), installs this working copy there, and starts Pi inside it. Its settings, login, and installed packages stay in that folder, and the working copy is loaded in place, so `/reload` picks up your changes. The script prints the folder it uses, and which `pi` it runs.
+
+| Command                              | What it does                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| `npm run pi:scratch -- <extension>`  | Loads only `extensions/<extension>`, with no other extensions or resources |
+| `npm run pi:scratch -- --model <id>` | Anything else after `--` is passed to Pi                                   |
+| `npm run pi:scratch -- --clean`      | Deletes the scratch folder                                                 |
+
+Set `PI_SCRATCH_DIR` to use a different folder, or `PI_BIN` to run a particular `pi`. By default it runs the `pi` on your `PATH`, not the older copy that this repository pins for its tests.
 
 ## Quick Rule of Thumb: Skill vs. Prompt vs. Extension
 

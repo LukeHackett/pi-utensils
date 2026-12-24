@@ -55,6 +55,7 @@ npm ci
 | -------------------------------------------------- | ------------------------------------------------------------------------ |
 | `npm run validate`                                 | Runs Biome, markdownlint, the spell check, and the TypeScript type check |
 | `npm test`                                         | Runs the unit tests with Vitest                                          |
+| `npm run pi:scratch`                               | Starts a throwaway Pi with this working copy installed                   |
 | `npm run lint:biome:fix` and `npm run lint:md:fix` | Fix formatting and auto-fixable lint problems in code and Markdown       |
 
 CI runs the same checks on every pull request, so run `npm run validate` and `npm test` before you push. To try your changes in Pi, install the working copy with `pi install ./pi-utensils` (see [Local development](./README.md#local-development)).
