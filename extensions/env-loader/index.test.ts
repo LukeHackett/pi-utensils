@@ -264,7 +264,8 @@ describe("/env command", () => {
   it("completes sub-commands", async () => {
     const h = await harness();
     expect(h.command.getArgumentCompletions("r")).toEqual([{ value: "reload", label: "reload" }]);
-    expect(h.command.getArgumentCompletions("")).toHaveLength(2);
+    expect(h.command.getArgumentCompletions("")).toHaveLength(4);
+    expect(h.command.getArgumentCompletions("d")).toEqual([{ value: "delete", label: "delete" }]);
     expect(h.command.getArgumentCompletions("x")).toBeNull();
   });
 
@@ -300,6 +301,9 @@ describe("/env command", () => {
   it("shows usage for an unknown sub-command", async () => {
     const h = await harness();
     await h.command.handler("nope", h.ctx);
-    expect(h.notify).toHaveBeenCalledWith("Usage: /env list | /env reload", "warning");
+    expect(h.notify).toHaveBeenCalledWith(
+      "Usage: /env list | reload | set [NAME] | delete [NAME]",
+      "warning",
+    );
   });
 });

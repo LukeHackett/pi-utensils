@@ -1,14 +1,14 @@
 import {
   createBashToolDefinition,
   type ExtensionAPI,
-  type ExtensionContext,
   isToolCallEventType,
 } from "@earendil-works/pi-coding-agent";
 import { createEnvOperations } from "./bash-operations.ts";
+import { registerEnvCommand } from "./commands.ts";
 import { defaultEnvPath } from "./config.ts";
 import { filterSearchOutput, PathGuard } from "./guards.ts";
 import { EnvState } from "./state.ts";
-import { expiryMessage, formatList, painterFor } from "./ui.ts";
+import { expiryMessage, painterFor } from "./ui.ts";
 
 const SEARCH_TOOLS = new Set(["grep", "find"]);
 
@@ -120,27 +120,5 @@ export default function envLoader(pi: ExtensionAPI): void {
     return { operations };
   });
 
-  pi.registerCommand("env", {
-    description: "Manage env-loader: /env list, /env reload",
-    getArgumentCompletions: (prefix: string) => {
-      const items = ["list", "reload"]
-        .filter((name) => name.startsWith(prefix))
-        .map((name) => ({ value: name, label: name }));
-      return items.length > 0 ? items : null;
-    },
-    handler: async (args, ctx: ExtensionContext) => {
-      const sub = (args ?? "").trim().split(/\s+/)[0] || "list";
-      if (sub !== "list" && sub !== "reload") {
-        ctx.ui.notify("Usage: /env list | /env reload", "warning");
-        return;
-      }
-      if (sub === "reload") {
-        await load();
-      }
-      ctx.ui.notify(
-        formatList(state, Date.now(), painterFor(ctx)),
-        state.kind === "ok" ? "info" : "warning",
-      );
-    },
-  });
+  registerEnvCommand(pi, { state, load });
 }

@@ -43,10 +43,25 @@ Names that start with `PI_` are reserved and rejected. A line that cannot be par
 
 ## Commands
 
-| Command       | What it does                                                                       |
-| ------------- | ---------------------------------------------------------------------------------- |
-| `/env list`   | Shows each name, whether it is redacted, and JWT expiry dates. Never shows values. |
-| `/env reload` | Reads the config and env file again, then shows the same list.                     |
+| Command              | What it does                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `/env list`          | Shows each name, whether it is redacted, and JWT expiry dates. Never shows values.  |
+| `/env reload`        | Reads the config and env file again, then shows the same list.                      |
+| `/env set [NAME]`    | Asks for a name (unless you gave one) and a value, then adds or replaces the entry. |
+| `/env delete [NAME]` | Lets you pick one name (unless you gave one), confirms, then removes it.            |
+
+### Changing the file from Pi
+
+`/env set` and `/env delete` edit the env file for you and reload it straight afterwards, so new values are injected and redacted at once. They need an interactive Pi session.
+
+- The value is typed into a prompt and is **visible as you type**. It is never accepted on the command line, because command lines end up in the session where the model can read them. Pi shows only the name in its confirmation.
+- Setting a name that already exists asks before it replaces the value. Setting an empty value asks too.
+- Deleting removes every definition of the name, including multi-line values. To delete several names, run `/env delete` again.
+- Only the entry you change is touched. Comments, blank lines, `export` prefixes, line endings and other entries stay as they are. A comment after a replaced value on the same line is dropped.
+- The file is re-read just before it is written, so edits you made by hand in the meantime are kept. It is replaced in one step through a temporary file, and ends up readable by you only (`chmod 600`). A symlinked env file stays a symlink.
+- The prompt takes one line. To store a value with line breaks, such as a PEM key, edit the file by hand.
+
+The names must be valid variable names, and `PI_` names are reserved, as in the file itself.
 
 When Pi starts, you get a warning if the file is missing or unreadable, or if a token has expired or is about to. A value is treated as a JWT when it has three dot-separated parts and a JSON header. Expiry comes from its `exp` claim.
 
