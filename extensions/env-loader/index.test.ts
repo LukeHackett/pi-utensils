@@ -1,5 +1,6 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTempDirs } from "../../test/support/fixtures.ts";
@@ -11,6 +12,7 @@ const { makeTempDir } = useTempDirs();
 type Handler = (event: any, ctx: any) => any;
 
 interface Harness {
+  allTools: { name: string; sourceInfo: { path: string } }[];
   agentDir: string;
   handlers: Map<string, Handler>;
   tools: { name: string }[];
@@ -31,11 +33,16 @@ async function harness(envText?: string): Promise<Harness> {
     await chmod(join(agentDir, "env"), 0o600);
   }
   const handlers = new Map<string, Handler>();
+  const allTools = [
+    { name: "bash", sourceInfo: { path: fileURLToPath(new URL("./index.ts", import.meta.url)) } },
+  ];
   const tools: { name: string }[] = [];
   let command: Harness["command"] | undefined;
   const pi = {
     on: (name: string, handler: Handler) => handlers.set(name, handler),
     registerTool: (tool: { name: string }) => tools.push(tool),
+    getSettings: () => ({}),
+    getAllTools: () => allTools,
     registerCommand: (_name: string, options: Harness["command"]) => {
       command = options;
     },
@@ -55,6 +62,7 @@ async function harness(envText?: string): Promise<Harness> {
   } as unknown as ExtensionContext;
   return {
     agentDir,
+    allTools,
     handlers,
     tools,
     command: command as Harness["command"],
@@ -119,6 +127,16 @@ describe("session_start", () => {
     const h = await harness(`T=${token}\n`);
     await h.start();
     expect(h.notify).toHaveBeenCalledWith(expect.stringMatching(/^env:\n- T expired/), "warning");
+  });
+
+  it("warns when another extension has replaced the bash tool", async () => {
+    const h = await harness("A=1\n");
+    h.allTools[0] = { name: "bash", sourceInfo: { path: "/other/ssh.ts" } };
+    await h.start();
+    expect(h.notify).toHaveBeenCalledWith(
+      expect.stringContaining("the bash tool is provided by /other/ssh.ts"),
+      "warning",
+    );
   });
 
   it("lists every warning in one notification", async () => {

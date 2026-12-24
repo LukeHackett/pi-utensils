@@ -127,7 +127,9 @@ Values shorter than `minRedactLength` are not redacted unless you list them in `
 
 Other behaviour to know about:
 
-- The extension replaces Pi's built-in `bash` tool with one that uses the working directory Pi started in.
+- **The `bash` tool is replaced.** The extension registers its own `bash` tool so it can inject variables and redact output before Pi stores it. It keeps Pi's description, rendering and `PI_*` session variables, runs in the session's directory, and applies your `shellCommandPrefix` and `shellPath` settings, read each time a command runs. The `shellPath` setting also applies to `!` commands.
+- **Only one extension can provide `bash`.** Pi keeps the last registration and does not warn about the one it drops. If another extension that loads after env-loader replaces `bash`, env-loader warns at startup that the model's commands get no variables. If env-loader loads after another `bash` override, it replaces that one without any message, so check the load order when you combine them.
+- **PowerShell is not supported.** On native Windows, Pi can give the model a `powershell` tool. env-loader does not inject variables into it, does not apply the command guard to it, and does not redact its output as a stream. Only the normal result redaction applies. Keep `bash` as the model's shell if you rely on env-loader.
 - When variables are loaded, `!` commands are run through the same wrapper and do not get Pi's own bin directory on `PATH`.
 
 ## Development

@@ -1,10 +1,10 @@
+import { fileURLToPath } from "node:url";
 import {
-  createBashToolDefinition,
   type ExtensionAPI,
   type ExtensionContext,
   isToolCallEventType,
 } from "@earendil-works/pi-coding-agent";
-import { createEnvOperations } from "./bash-operations.ts";
+import { bashOverrideWarning, envOperations, registerBashTool } from "./bash-tool.ts";
 import { registerEnvCommand } from "./commands.ts";
 import { defaultEnvPath } from "./config.ts";
 import { filterSearchOutput, PathGuard } from "./guards.ts";
@@ -23,9 +23,7 @@ const SEARCH_TOOLS = new Set(["grep", "find"]);
 export default function envLoader(pi: ExtensionAPI): void {
   const state = new EnvState();
   let guard = new PathGuard(defaultEnvPath());
-  const operations = createEnvOperations(state);
-
-  pi.registerTool(createBashToolDefinition(process.cwd(), { operations }));
+  registerBashTool(pi, state);
 
   async function load(ctx: ExtensionContext): Promise<void> {
     await state.load({ cwd: ctx.cwd, trusted: ctx.isProjectTrusted() });
@@ -35,7 +33,15 @@ export default function envLoader(pi: ExtensionAPI): void {
   pi.on("session_start", async (_event, ctx) => {
     await load(ctx);
     const expiry = expiryMessage(state, Date.now(), painterFor(ctx));
-    reportWarnings(ctx, expiry ? [...state.warnings, expiry] : state.warnings);
+    const warnings = [...state.warnings];
+    const override = bashOverrideWarning(pi, fileURLToPath(import.meta.url));
+    if (override) {
+      warnings.push(override);
+    }
+    if (expiry) {
+      warnings.push(expiry);
+    }
+    reportWarnings(ctx, warnings);
   });
 
   pi.on("session_shutdown", () => {
@@ -110,7 +116,7 @@ export default function envLoader(pi: ExtensionAPI): void {
     if (state.vars.size === 0 && !state.redactor.active) {
       return undefined;
     }
-    return { operations };
+    return { operations: envOperations(pi, state) };
   });
 
   registerEnvCommand(pi, { state, load });
