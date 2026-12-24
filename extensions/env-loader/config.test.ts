@@ -74,6 +74,13 @@ describe("parseConfig", () => {
     expect(warnings).toEqual([]);
   });
 
+  it("resolves a relative path against the agent directory, wherever Pi was started", () => {
+    expect(parseConfig({ path: "secrets/env" }, "f").config.path).toBe(
+      join(agentDir, "secrets", "env"),
+    );
+    expect(parseConfig({ path: "../env2" }, "f").config.path).toBe(join(agentDir, "..", "env2"));
+  });
+
   it("warns and keeps defaults for an invalid section", () => {
     const { config, warnings } = parseConfig([], "f");
     expect(config).toEqual(defaultConfig());
@@ -190,6 +197,7 @@ describe("loadConfig with a project", () => {
     const { config, warnings } = await loadConfig({ cwd, trusted: false });
     expect(config.redact).toEqual([]);
     expect(warnings).toEqual([expect.stringContaining("because this project is not trusted")]);
+    expect(warnings[0]).toContain("restart Pi");
   });
 
   it("stays quiet for an untrusted project that has no settings for us", async () => {

@@ -14,6 +14,14 @@ export interface EnvCommandDeps {
   load: (ctx: ExtensionContext) => Promise<void>;
 }
 
+/**
+ * Names are echoed back in messages only when they look like a variable name. Anything else may be
+ * a value typed by mistake (`/env set TOKEN=abc`), and values must never be shown.
+ */
+function shown(name: string): string {
+  return /^[A-Za-z0-9_]{1,64}$/.test(name) ? `"${name}"` : "that name";
+}
+
 function describeMode(state: EnvState, key: string): string {
   const mode = state.entries.find((entry) => entry.key === key)?.mode;
   if (mode === "redacted") {
@@ -41,7 +49,10 @@ async function setVariable(
   }
   const invalid = validateKeyName(name);
   if (invalid) {
-    ctx.ui.notify(`env: cannot set "${name}": ${invalid}`, "warning");
+    const hint = name.includes("=")
+      ? ". Give the name only: the value is typed into the prompt, never on the command line"
+      : "";
+    ctx.ui.notify(`env: cannot set ${shown(name)}: ${invalid}${hint}`, "warning");
     return;
   }
   const value = await ctx.ui.input(`Value for ${name}`, "value (shown as you type)");
@@ -96,7 +107,7 @@ async function deleteVariable(
     }
     let name = nameArgument;
     if (name !== undefined && !keys.includes(name)) {
-      ctx.ui.notify(`env: ${name} is not defined in ${path}`, "warning");
+      ctx.ui.notify(`env: ${shown(name)} is not defined in ${path}`, "warning");
       return;
     }
     name ??= await ctx.ui.select("Delete which variable?", keys);

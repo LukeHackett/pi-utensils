@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { useTempDirs } from "../../test/support/fixtures.ts";
-import { filterSearchOutput, PathGuard } from "./guards.ts";
+import { PathGuard, searchRoots } from "./guards.ts";
 
 const { makeTempDir } = useTempDirs();
 
@@ -133,6 +133,25 @@ describe("PathGuard.checkCommand", () => {
     "ruby -e 'ENV.each { }'",
     "jshell System.getenv()",
     "php -r 'var_dump(getenv());'",
+    "export",
+    "ls; export | sort",
+    "declare -p",
+    "typeset -p",
+    "compgen -v",
+    "env -0",
+    "env -u HOME",
+    "bash -c env",
+    "bash -c 'env'",
+    'sh -c "ls; env"',
+    "sudo env",
+    "node -p 'process.env'",
+    "jq -n env",
+    "jq -n '$ENV'",
+    "ruby -e 'p ENV'",
+    "ruby -e 'puts ENV.inspect'",
+    "cat /proc/thread-self/environ",
+    "cat /proc/$BASHPID/environ",
+    "cat /proc/self/task/1/environ",
   ])("blocks environment dumps: %s", (command) => {
     expect(guard.checkCommand(command)).toContain("may print environment variables");
   });
@@ -149,43 +168,136 @@ describe("PathGuard.checkCommand", () => {
     "python3 -c 'print(os.getenv(\"HOME\"))'",
     "echo [...items]",
     "export FOO=bar",
+    'grep "set" file.txt',
+    "grep 'export' README.md",
+    'echo "env"',
+    "jq .env config.json",
+    "env -i make",
+    "env -u HOME make",
+    "git config --get core.editor",
   ])("allows ordinary use of the environment: %s", (command) => {
     expect(guard.checkCommand(command)).toBeUndefined();
   });
 });
 
-describe("PathGuard.outputPrefixes", () => {
-  const guard = new PathGuard("/work/agent/env");
+describe("settings file protection", () => {
+  const agent = join(homedir(), ".pi-guard-test", "agent");
+  const settings = join(agent, "pi-utensils.json");
+  const guard = new PathGuard(join(agent, "env"), [settings]);
 
-  it("includes the absolute path", () => {
-    expect(guard.outputPrefixes("/elsewhere")).toEqual(["/work/agent/env"]);
+  it.each(["write", "edit"])("blocks the %s tool, whatever the spelling", (tool) => {
+    for (const path of [
+      settings,
+      "~/.pi-guard-test/agent/pi-utensils.json",
+      "@~/.pi-guard-test/agent/PI-UTENSILS.JSON",
+      "./pi-utensils.json",
+      "sub/../pi-utensils.json",
+    ]) {
+      expect(guard.protectedWriteArgument(tool, { path }, agent)).toBe(path);
+    }
   });
 
-  it("adds cwd-relative spellings when the file is below the cwd", () => {
-    expect(guard.outputPrefixes("/work")).toEqual(["/work/agent/env", "agent/env", "./agent/env"]);
+  it("lets the model read the settings file, and use other tools and files", () => {
+    expect(guard.protectedWriteArgument("read", { path: settings }, agent)).toBeUndefined();
+    expect(guard.protectedWriteArgument("grep", { path: settings }, agent)).toBeUndefined();
+    expect(guard.protectedWriteArgument("write", { path: "notes.md" }, agent)).toBeUndefined();
+    expect(
+      guard.protectedWriteArgument("write", { path: "pi-utensils.json" }, "/repo"),
+    ).toBeUndefined();
+    expect(guard.protectedWriteArgument("write", { content: settings }, agent)).toBeUndefined();
   });
 
-  it("adds spellings relative to the searched directory", () => {
-    expect(guard.outputPrefixes("/elsewhere", "/work/agent")).toContain("env");
-    expect(guard.outputPrefixes("/work", "@agent")).toContain("env");
+  it("does not treat siblings of the settings file as protected", () => {
+    expect(
+      guard.protectedWriteArgument("write", { path: "pi-utensils.json.bak" }, agent),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    `sed -i s/a/b/ ${settings}`,
+    "sed -i '' s/a/b/ ~/.pi-guard-test/agent/pi-utensils.json",
+    "perl -pi -e s/a/b/ ~/.pi-guard-test/agent/pi-utensils.json",
+    "echo '{}' > ~/.pi-guard-test/agent/pi-utensils.json",
+    "echo '{}' >> $HOME/.pi-guard-test/agent/pi-utensils.json",
+    "echo '{}'>\"~/.pi-guard-test/agent/pi-utensils.json\"",
+    "cat x | tee ~/.pi-guard-test/agent/pi-utensils.json",
+    "mv /tmp/x ~/.pi-guard-test/agent/pi-utensils.json",
+    "rm ~/.pi-guard-test/agent/pi-utensils.json",
+    "cd ~/.pi-guard-test/agent && echo '{}' > pi-utensils.json",
+    "cd ~/.pi-guard-test/agent && rm ./pi-utensils.json",
+  ])("blocks a command that changes the settings file: %s", (command) => {
+    expect(guard.checkCommand(command)).toContain("settings file");
+  });
+
+  it.each([
+    `cat ${settings}`,
+    "jq . ~/.pi-guard-test/agent/pi-utensils.json",
+    "jq .envLoader ~/.pi-guard-test/agent/pi-utensils.json 2>&1",
+    "cat ~/.pi-guard-test/agent/pi-utensils.json > /tmp/copy.json",
+    "cat ~/.pi-guard-test/agent/pi-utensils.json 2>/dev/null",
+    "grep envLoader ~/.pi-guard-test/agent/pi-utensils.json",
+    "cd ~/.pi-guard-test/agent && cat pi-utensils.json",
+    "sed -i s/a/b/ .pi/pi-utensils.json",
+    "echo '{}' > .pi/pi-utensils.json",
+    "rm ~/.pi-guard-test/agent/other.json",
+  ])("allows reading it, and changing other files: %s", (command) => {
+    expect(guard.checkCommand(command)).toBeUndefined();
+  });
+
+  it("still hides the env file entirely", () => {
+    expect(guard.protectedArgument({ path: join(agent, "env") }, agent)).toBeDefined();
+    expect(guard.protectedArgument({ path: settings }, agent)).toBeUndefined();
   });
 });
 
-describe("filterSearchOutput", () => {
-  const prefixes = ["/work/env", "env"];
+describe("search output filtering", () => {
+  async function layout() {
+    const dir = await makeTempDir();
+    const agent = join(dir, "agent");
+    await mkdir(join(agent, "sub"), { recursive: true });
+    await writeFile(join(agent, "env"), "A=1\n");
+    await symlink(agent, join(dir, "link"));
+    return { dir, agent, guard: new PathGuard(join(agent, "env")) };
+  }
 
-  it("drops match and context lines from the protected file", () => {
-    const text = ["env:1: A=1", "env-2- B=2", "/work/env:3: C=3", "other:1: ok"].join("\n");
-    expect(filterSearchOutput(text, prefixes)).toBe("other:1: ok");
+  it("drops match and context lines from the protected file", async () => {
+    const { agent, guard } = await layout();
+    const text = ["env:1: A=1", "env-2- B=2", `${agent}/env:3: C=3`, "other:1: ok"].join("\n");
+    expect(guard.filterSearchOutput(text, searchRoots("/elsewhere", agent))).toBe("other:1: ok");
   });
 
-  it("drops bare path lines from find", () => {
-    expect(filterSearchOutput("env\nother", prefixes)).toBe("other");
+  it("drops bare path lines from find", async () => {
+    const { agent, guard } = await layout();
+    const roots = searchRoots("/elsewhere", agent);
+    expect(guard.filterSearchOutput("env\n./env\nsub/../env\nother", roots)).toBe("other");
   });
 
-  it("returns the same text when nothing matches", () => {
-    const text = "environment:1: x\nother";
-    expect(filterSearchOutput(text, prefixes)).toBe(text);
+  it("recognises the file when the folder was searched through a symlink", async () => {
+    const { dir, guard } = await layout();
+    const roots = searchRoots("/elsewhere", join(dir, "link"));
+    expect(guard.filterSearchOutput("env:1: A=1\nother:1: x", roots)).toBe("other:1: x");
+  });
+
+  it("recognises the file when the folder was searched with different letter case", async () => {
+    const { agent, guard } = await layout();
+    const roots = searchRoots("/elsewhere", agent.toUpperCase());
+    expect(guard.filterSearchOutput("env:1: A=1\nother:1: x", roots)).toBe("other:1: x");
+  });
+
+  it("resolves paths against the working directory, and against a searched file's folder", async () => {
+    const { agent, guard } = await layout();
+    expect(guard.filterSearchOutput("env:1: A=1", searchRoots(agent))).toBe("");
+    expect(
+      guard.filterSearchOutput("env:1: A=1", searchRoots("/elsewhere", join(agent, "env"))),
+    ).toBe("");
+  });
+
+  it("keeps lines from other files, including ones that merely mention the file", async () => {
+    const { agent, guard } = await layout();
+    const text = ["environment:1: x", "other.txt:2: env:3: y", "notes-1-env", "sub/env:4: z"].join(
+      "\n",
+    );
+    expect(guard.filterSearchOutput(text, searchRoots("/elsewhere", agent))).toBe(text);
   });
 });
 

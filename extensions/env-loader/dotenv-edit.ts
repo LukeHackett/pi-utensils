@@ -26,6 +26,11 @@ export function hasKey(text: string, key: string): boolean {
   return locateAssignments(text).assignments.some((assignment) => assignment.key === key);
 }
 
+/** `splitLines` drops a leading byte order mark, so edits put it back. */
+function bomOf(text: string): string {
+  return text.startsWith("\uFEFF") ? "\uFEFF" : "";
+}
+
 function lineEnding(text: string): string {
   return text.includes("\r\n") ? "\r\n" : "\n";
 }
@@ -50,11 +55,12 @@ export function setVar(
   }
   const lines = splitLines(text);
   const first = lines[target.startLine] ?? "";
+  const indent = /^[ \t]*/.exec(first)?.[0] ?? "";
   const exported = /^\s*export\s+/.test(first) ? "export " : "";
   const carriageReturn = (lines[target.endLine] ?? "").endsWith("\r") ? "\r" : "";
-  const line = `${exported}${key}=${formatValue(value)}${carriageReturn}`;
+  const line = `${indent}${exported}${key}=${formatValue(value)}${carriageReturn}`;
   lines.splice(target.startLine, target.endLine - target.startLine + 1, line);
-  return { text: lines.join("\n"), replaced: true };
+  return { text: bomOf(text) + lines.join("\n"), replaced: true };
 }
 
 /** Removes every definition of `key`. Returns how many definitions were removed. */
@@ -69,5 +75,5 @@ export function deleteVar(text: string, key: string): { text: string; removed: n
   for (const target of targets.reverse()) {
     lines.splice(target.startLine, target.endLine - target.startLine + 1);
   }
-  return { text: lines.join("\n"), removed: targets.length };
+  return { text: bomOf(text) + lines.join("\n"), removed: targets.length };
 }

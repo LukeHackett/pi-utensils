@@ -1,10 +1,15 @@
-import { mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useTempDirs } from "../../test/support/fixtures.ts";
 import { readEnvFile, writeEnvFile } from "./env-file.ts";
 
 const { makeTempDir } = useTempDirs();
+
+// Node does not export the file handle class, but every handle shares one prototype.
+const probe = await open(import.meta.filename);
+const fileHandlePrototype = Object.getPrototypeOf(probe) as { sync: () => Promise<void> };
+await probe.close();
 
 describe("readEnvFile", () => {
   it("returns the text", async () => {
@@ -59,6 +64,42 @@ describe("writeEnvFile", () => {
     expect(await readFile(real, "utf8")).toBe("B=2\n");
     expect((await stat(link)).isFile()).toBe(true);
     expect(await readdir(dir)).toEqual(["env", "real"]);
+  });
+
+  it("creates the target of a symlink that points at a missing file", async () => {
+    const dir = await makeTempDir();
+    const link = join(dir, "env");
+    await symlink("real-env", link);
+    await writeEnvFile(link, "B=2\n");
+    expect(await readFile(join(dir, "real-env"), "utf8")).toBe("B=2\n");
+    expect((await lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await readdir(dir)).toEqual(["env", "real-env"]);
+  });
+
+  it("follows a chain of symlinks, including one that dangles", async () => {
+    const dir = await makeTempDir();
+    await symlink("second", join(dir, "env"));
+    await symlink("final", join(dir, "second"));
+    await writeEnvFile(join(dir, "env"), "A=1\n");
+    expect(await readFile(join(dir, "final"), "utf8")).toBe("A=1\n");
+    expect((await lstat(join(dir, "env"))).isSymbolicLink()).toBe(true);
+    expect((await lstat(join(dir, "second"))).isSymbolicLink()).toBe(true);
+  });
+
+  it("gives up on a loop of symlinks instead of following it forever", async () => {
+    const dir = await makeTempDir();
+    await symlink("b", join(dir, "a"));
+    await symlink("a", join(dir, "b"));
+    await expect(writeEnvFile(join(dir, "a"), "A=1\n")).rejects.toThrow();
+    expect((await readdir(dir)).sort()).toEqual(["a", "b"]);
+  });
+
+  it("flushes the data to disk before it renames", async () => {
+    const dir = await makeTempDir();
+    const sync = vi.spyOn(fileHandlePrototype, "sync");
+    await writeEnvFile(join(dir, "env"), "A=1\n");
+    expect(sync).toHaveBeenCalledTimes(1);
+    sync.mockRestore();
   });
 
   it("removes the temp file and keeps the original when the rename fails", async () => {

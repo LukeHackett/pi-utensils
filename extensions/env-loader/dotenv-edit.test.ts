@@ -23,6 +23,7 @@ describe("formatValue", () => {
     "cost $5",
     "tab\there",
     "line1\nline2",
+    "a\u2028b\u2029c",
     "cr\r\nlf",
     "tick ✓ key 🔑",
     "\\n literal",
@@ -131,5 +132,18 @@ describe("deleteVar", () => {
 
   it("keeps CRLF line endings", () => {
     expect(deleteVar("A=1\r\nB=2\r\n", "A").text).toBe("B=2\r\n");
+  });
+
+  it("keeps a leading byte order mark and the indentation of the replaced line", () => {
+    expect(setVar("\uFEFFA=1\nB=2\n", "A", "9").text).toBe("\uFEFFA=9\nB=2\n");
+    expect(setVar("  A=1\n\texport B=2\n", "A", "9").text).toBe("  A=9\n\texport B=2\n");
+    expect(setVar("  A=1\n\texport B=2\n", "B", "9").text).toBe("  A=1\n\texport B=9\n");
+  });
+});
+
+describe("deleteVar byte order mark", () => {
+  it("keeps a leading byte order mark", () => {
+    expect(deleteVar("\uFEFFA=1\nB=2\n", "B").text).toBe("\uFEFFA=1\n");
+    expect(deleteVar("\uFEFFA=1\nB=2\n", "A").text).toBe("\uFEFFB=2\n");
   });
 });

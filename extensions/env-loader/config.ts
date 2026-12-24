@@ -69,7 +69,7 @@ function parseSettings(
   }
   if (raw.path !== undefined) {
     if (typeof raw.path === "string" && raw.path.trim()) {
-      settings.path = resolve(expandHome(raw.path.trim()));
+      settings.path = resolve(getAgentDir(), expandHome(raw.path.trim()));
     } else {
       warnings.push(`Ignoring "${CONFIG_KEY}.path" in ${configPath}: expected a non-empty string`);
     }
@@ -198,7 +198,7 @@ export async function loadConfig(
   if (!project.trusted) {
     if (projectFile.sections[CONFIG_KEY] !== undefined) {
       warnings.push(
-        `Ignoring "${CONFIG_KEY}" in ${projectFile.path} because this project is not trusted. Run /trust to apply it`,
+        `Ignoring "${CONFIG_KEY}" in ${projectFile.path} because this project is not trusted. Run /trust and restart Pi to apply it`,
       );
     }
     return { config: user.config, warnings };

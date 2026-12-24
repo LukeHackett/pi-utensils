@@ -79,4 +79,22 @@ B='a\nb'`);
   it("accepts an empty value", () => {
     expect(parseDotenv("A=").vars.get("A")).toBe("");
   });
+
+  it("skips the lines of a quoted value whose name is rejected", () => {
+    const text =
+      "1BAD=\"-----BEGIN\nabc==\nOTHER=leak\n-----END\"\nGOOD=1\nPI_X='a\nB=2'\nAFTER=2\n";
+    const { vars, errors } = parseDotenv(text);
+    expect([...vars.keys()]).toEqual(["GOOD", "AFTER"]);
+    expect(errors).toEqual([
+      { line: 1, message: "invalid variable name" },
+      { line: 6, message: "names starting with PI_ are reserved" },
+    ]);
+  });
+
+  it("accepts values that contain U+2028 and U+2029", () => {
+    const { vars, errors } = parseDotenv('A=x\u2028y\nB="p\u2029q"\n');
+    expect(errors).toEqual([]);
+    expect(vars.get("A")).toBe("x\u2028y");
+    expect(vars.get("B")).toBe("p\u2029q");
+  });
 });

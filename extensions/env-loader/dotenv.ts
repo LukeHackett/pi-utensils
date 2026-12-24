@@ -9,7 +9,8 @@ export interface ParseResult {
 }
 
 const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const ASSIGN_RE = /^([^=\s]+)\s*=\s*(.*)$/;
+// `[\s\S]` rather than `.`, which stops at U+2028 and U+2029 and would reject a value holding them.
+const ASSIGN_RE = /^([^=\s]+)\s*=\s*([\s\S]*)$/;
 
 function unescapeDouble(s: string): string {
   return s.replace(/\\([nrt"\\$])/g, (_match, c: string) => {
@@ -110,13 +111,19 @@ export function locateAssignments(text: string): {
       errors.push({ line: lineNo, message: "expected KEY=value" });
       continue;
     }
+    const quote = rest.startsWith('"') ? '"' : rest.startsWith("'") ? "'" : undefined;
+    // Read a quoted value before judging the name, so that the lines inside a value that is
+    // rejected for its name are skipped instead of being read as assignments of their own.
+    const quoted = quote ? readQuoted(lines, i, rest, quote) : undefined;
     const keyError = validateKeyName(key);
     if (keyError) {
       errors.push({ line: lineNo, message: keyError });
+      if (quoted && "lastLine" in quoted) {
+        i = quoted.lastLine;
+      }
       continue;
     }
-    const quote = rest.startsWith('"') ? '"' : rest.startsWith("'") ? "'" : undefined;
-    if (!quote) {
+    if (!quoted) {
       assignments.push({
         key,
         value: rest.replace(/\s+#.*$/, "").trim(),
@@ -125,7 +132,6 @@ export function locateAssignments(text: string): {
       });
       continue;
     }
-    const quoted = readQuoted(lines, i, rest, quote);
     if ("error" in quoted) {
       errors.push({ line: lineNo, message: quoted.error });
       continue;

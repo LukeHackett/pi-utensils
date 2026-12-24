@@ -4,10 +4,11 @@ import {
   type ExtensionContext,
   isToolCallEventType,
 } from "@earendil-works/pi-coding-agent";
+import { userConfigPath } from "../../lib/config/index.ts";
 import { bashOverrideWarning, envOperations, registerBashTool } from "./bash-tool.ts";
 import { registerEnvCommand } from "./commands.ts";
 import { defaultEnvPath } from "./config.ts";
-import { filterSearchOutput, PathGuard } from "./guards.ts";
+import { PathGuard, searchRoots } from "./guards.ts";
 import { EnvState } from "./state.ts";
 import { expiryMessage, painterFor, reportWarnings } from "./ui.ts";
 
@@ -20,14 +21,19 @@ const SEARCH_TOOLS = new Set(["grep", "find"]);
  * Best-effort protection only: it does not stop a model with a shell from exfiltrating values
  * over the network or transforming them before printing.
  */
+/** The env file is hidden from the model entirely. The settings file may be read but not changed. */
+function newGuard(envPath: string): PathGuard {
+  return new PathGuard(envPath, [userConfigPath()]);
+}
+
 export default function envLoader(pi: ExtensionAPI): void {
   const state = new EnvState();
-  let guard = new PathGuard(defaultEnvPath());
+  let guard = newGuard(defaultEnvPath());
   registerBashTool(pi, state);
 
   async function load(ctx: ExtensionContext): Promise<void> {
     await state.load({ cwd: ctx.cwd, trusted: ctx.isProjectTrusted() });
-    guard = new PathGuard(state.config.path);
+    guard = newGuard(state.config.path);
   }
 
   pi.on("session_start", async (_event, ctx) => {
@@ -63,8 +69,14 @@ export default function envLoader(pi: ExtensionAPI): void {
       const reason = guard.checkCommand(event.input.command);
       return reason ? block(reason) : undefined;
     }
-    const argument = guard.protectedArgument(event.input as Record<string, unknown>, ctx.cwd);
-    return argument !== undefined ? block("path is protected") : undefined;
+    const input = event.input as Record<string, unknown>;
+    if (guard.protectedArgument(input, ctx.cwd) !== undefined) {
+      return block("path is protected");
+    }
+    if (guard.protectedWriteArgument(event.toolName, input, ctx.cwd) !== undefined) {
+      return block("the env-loader settings file cannot be changed by the model");
+    }
+    return undefined;
   });
 
   // Redact secret values from every tool result. Fails closed: if redaction throws, withhold the output.
@@ -76,7 +88,7 @@ export default function envLoader(pi: ExtensionAPI): void {
         return undefined;
       }
       const searchPath = typeof event.input.path === "string" ? event.input.path : undefined;
-      const prefixes = searching ? guard.outputPrefixes(ctx.cwd, searchPath) : [];
+      const roots = searchRoots(ctx.cwd, searchPath);
       let changed = false;
       const content = event.content.map((part) => {
         if (part.type !== "text") {
@@ -84,7 +96,7 @@ export default function envLoader(pi: ExtensionAPI): void {
         }
         let text = part.text;
         if (searching) {
-          text = filterSearchOutput(text, prefixes);
+          text = guard.filterSearchOutput(text, roots);
         }
         text = redactor.redact(text);
         if (text === part.text) {

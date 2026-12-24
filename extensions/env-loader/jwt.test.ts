@@ -1,3 +1,4 @@
+// cspell:ignore Nvbg
 import { describe, expect, it } from "vitest";
 import { jwtExpiry, looksLikeJwt } from "./jwt.ts";
 

@@ -232,6 +232,26 @@ describe("tool_call guard", () => {
     });
   });
 
+  it("blocks writes to the settings file but lets the model read it", async () => {
+    const h = await harness("A=1\n");
+    await h.start();
+    const settings = join(h.agentDir, "pi-utensils.json");
+    for (const toolName of ["write", "edit"]) {
+      const blocked = await call(h, { toolName, input: { path: settings } });
+      expect(blocked).toMatchObject({
+        block: true,
+        reason: expect.stringContaining("settings file cannot be changed"),
+      });
+    }
+    expect(await call(h, { toolName: "read", input: { path: settings } })).toBeUndefined();
+    expect(
+      await call(h, { toolName: "bash", input: { command: `cat ${settings}` } }),
+    ).toBeUndefined();
+    expect(
+      await call(h, { toolName: "bash", input: { command: `sed -i s/a/b/ ${settings}` } }),
+    ).toMatchObject({ block: true, reason: expect.stringContaining("settings file") });
+  });
+
   it("allows ordinary calls", async () => {
     const h = await harness("A=1\n");
     await h.start();

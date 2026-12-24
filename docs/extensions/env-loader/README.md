@@ -57,8 +57,8 @@ Names that start with `PI_` are reserved and rejected. A line that cannot be par
 - The value is typed into a prompt and is **visible as you type**. It is never accepted on the command line, because command lines end up in the session where the model can read them. Pi shows only the name in its confirmation.
 - Setting a name that already exists asks before it replaces the value. Setting an empty value asks too.
 - Deleting removes every definition of the name, including multi-line values. To delete several names, run `/env delete` again.
-- Only the entry you change is touched. Comments, blank lines, `export` prefixes, line endings and other entries stay as they are. A comment after a replaced value on the same line is dropped.
-- The file is re-read just before it is written, so edits you made by hand in the meantime are kept. It is replaced in one step through a temporary file, and ends up readable by you only (`chmod 600`). A symlinked env file stays a symlink.
+- Only the entry you change is touched. Comments, blank lines, indentation, `export` prefixes, line endings and other entries stay as they are. A comment after a replaced value on the same line is dropped.
+- The file is re-read just before it is written, so edits you made by hand in the meantime are kept. It is flushed to disk and replaced in one step through a temporary file, and ends up readable by you only (`chmod 600`). A symlinked env file stays a symlink.
 - The prompt takes one line. To store a value with line breaks, such as a PEM key, edit the file by hand.
 
 The names must be valid variable names, and `PI_` names are reserved, as in the file itself.
@@ -84,7 +84,7 @@ Settings live under the `envLoader` key of your user config, `~/.pi/agent/pi-ute
 
 | Setting           | Type          | Default           | Meaning                                                                                           |
 | ----------------- | ------------- | ----------------- | ------------------------------------------------------------------------------------------------- |
-| `path`            | Text          | `<agent dir>/env` | Location of the env file. `~` is expanded.                                                        |
+| `path`            | Text          | `<agent dir>/env` | Location of the env file. `~` is expanded, and a relative path starts from the agent directory.   |
 | `redact`          | List of names | `[]`              | Always redacted, whatever the name or length of the value.                                        |
 | `expose`          | List of names | `[]`              | Never redacted. Wins over `redact` and over the name rules.                                       |
 | `minRedactLength` | Number        | `6`               | Values picked by name or JWT shape are not redacted when shorter than this. Not used by `redact`. |
@@ -101,7 +101,7 @@ A project can add its own settings in `.pi/pi-utensils.json`, under the same `en
 | `expiryWarnDays`  | Replaces your value.                                              |
 | `path`, `expose`  | Ignored, with a warning. They only apply in your user config.     |
 
-The project file is only read for projects Pi trusts. For an untrusted project, a warning says the settings were skipped. Run `/trust` to apply them.
+The project file is only read for projects Pi trusts. For an untrusted project, a warning says the settings were skipped. Run `/trust` and restart Pi to apply them, because Pi saves the decision for future sessions.
 
 A name is redacted when it contains `TOKEN`, `SECRET`, `KEY`, `PASSWORD`, `PASSWD`, `CREDENTIAL` or `PRIVATE` (any case), or when its value looks like a JWT. Everything else, for example `CONFLUENCE_BASE_URL`, is injected but not redacted.
 
@@ -110,9 +110,10 @@ A name is redacted when it contains `TOKEN`, `SECRET`, `KEY`, `PASSWORD`, `PASSW
 - **Injection.** The variables are added to the environment of the child process only. Pi's own `process.env` is untouched.
 - **Guards.** Tool calls are blocked when they:
   - name the env file, its `env.*` siblings, or a symlink to it, in a `path`, `file`, `filePath` or `file_path` argument. Relative paths, `..`, `~` and case variants are resolved first.
-  - run a shell command that mentions the file, uses its folder together with its bare name (`cd ~/.pi/agent && cat env`), or dumps the whole environment (`env`, `printenv`, `export -p`, `set`, `/proc/*/environ`, `print(os.environ)`, `console.log(process.env)`, and similar). Reading one variable, such as `process.env.HOME`, is allowed.
-- **Search results.** Searching a folder that contains the env file is allowed, but result lines from the file are dropped.
-- **Redaction.** Values of redacted names are replaced by `[REDACTED:NAME]`. The same goes for their base64, base64url, URL-encoded and JSON-escaped forms, including a secret inside a longer base64 string such as a Basic auth header. Bash output is redacted as a stream before Pi stores it, so truncation files and session files are clean. Other tool results are redacted afterwards. If redaction fails, the output is withheld.
+  - run a shell command that mentions the file, uses its folder together with its bare name (`cd ~/.pi/agent && cat env`), or dumps the whole environment (`env`, `printenv`, `export`, `declare -p`, `set`, `bash -c env`, `sudo env`, `/proc/*/environ`, `print(os.environ)`, `console.log(process.env)`, `jq -n env`, and similar). Reading one variable, such as `process.env.HOME`, is allowed.
+- **Settings file.** The model can read `~/.pi/agent/pi-utensils.json` but cannot change it, because `expose` and `path` could otherwise switch redaction off. The `write` and `edit` tools are blocked for it, and so are shell commands that name it together with a redirect (`>`, `>>`) or a command that changes files (`sed -i`, `tee`, `mv`, `cp`, `rm`, and similar). Reading it is allowed, and so is writing a project's own `.pi/pi-utensils.json`. This also blocks harmless commands such as copying the file. Edit it yourself outside Pi.
+- **Search results.** Searching a folder that contains the env file is allowed, but result lines from the file are dropped. Each result path is resolved against the searched folder, so symlinks and letter case do not hide the file.
+- **Redaction.** Values of redacted names are replaced by `[REDACTED:NAME]`. The same goes for their base64, base64url, URL-encoded and JSON-escaped forms, including a secret inside a longer base64 string such as a Basic auth header. That last case works for secrets of 7 characters or more. Bash output is redacted as a stream before Pi stores it, so truncation files and session files are clean. Other tool results are redacted afterwards. If redaction fails, the output is withheld.
 - **Fail closed.** A missing or unreadable file injects nothing. The guards stay on.
 
 ## Limitations
@@ -123,7 +124,7 @@ A model that has a shell and secrets in its environment can still:
 - change them before printing, for example reversing or splitting them
 - print them from a script it wrote to a file
 
-Values shorter than `minRedactLength` are not redacted unless you list them in `redact`. Command filtering uses regular expressions and can be bypassed. Use scoped, low-privilege tokens. For a hard guarantee, run the agent in a sandbox.
+Values shorter than `minRedactLength` are not redacted unless you list them in `redact`. Command filtering uses regular expressions and can be bypassed. For example, shell wildcards such as `cat ~/.pi/agent/*` or `cat ~/.pi/agent/en?` are not recognised as naming the env file, and the list of environment dumps is never complete. Values of redacted names are still replaced in what these commands print. Use scoped, low-privilege tokens. For a hard guarantee, run the agent in a sandbox.
 
 Other behaviour to know about:
 

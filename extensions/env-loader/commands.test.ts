@@ -136,9 +136,25 @@ describe("/env set", () => {
   ])("rejects the name %s", async (name, reason) => {
     const s = await setup("A=1\n");
     await s.run(`set ${name}`);
-    expect(s.messages()).toEqual([`env: cannot set "${name}": ${reason}`]);
+    const shown = /^\w+$/.test(name) ? `"${name}"` : "that name";
+    expect(s.messages()).toEqual([`env: cannot set ${shown}: ${reason}`]);
     expect(s.ui.input).not.toHaveBeenCalled();
     expect(await s.read()).toBe("A=1\n");
+  });
+
+  it("does not echo a value that was typed as part of the name", async () => {
+    for (const run of ["set API_TOKEN=abc123", "delete API_TOKEN=abc123"]) {
+      const s = await setup("A=1\n");
+      await s.run(run);
+      expect(s.messages()).toHaveLength(1);
+      expect(s.messages()[0]).not.toContain("abc123");
+      expect(s.messages()[0]).not.toContain("API_TOKEN");
+    }
+    const prompted = await setup("A=1\n", { input: ["API_TOKEN=abc123"] });
+    await prompted.run("set");
+    expect(prompted.messages().join("\n")).not.toContain("abc123");
+    expect(prompted.messages()[0]).toContain("Give the name only");
+    expect(await prompted.read()).toBe("A=1\n");
   });
 
   it("stops quietly when the name or value prompt is cancelled", async () => {
@@ -237,7 +253,7 @@ describe("/env delete", () => {
   it("warns when the name is not defined", async () => {
     const s = await setup("A=1\n");
     await s.run("delete Z");
-    expect(s.messages()).toEqual([`env: Z is not defined in ${s.envPath}`]);
+    expect(s.messages()).toEqual([`env: "Z" is not defined in ${s.envPath}`]);
   });
 
   it("warns when there is no file or nothing in it", async () => {

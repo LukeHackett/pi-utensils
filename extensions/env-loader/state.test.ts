@@ -137,6 +137,31 @@ describe("EnvState.load", () => {
   });
 });
 
+describe("EnvState.load while reloading", () => {
+  it("keeps redacting and injecting until the new state is ready", async () => {
+    await writeEnv("API_TOKEN=abcdef123\n");
+    const state = await loaded();
+    const reload = state.load();
+    expect(state.redactor.redact("abcdef123")).toBe("[REDACTED:API_TOKEN]");
+    expect(state.vars.get("API_TOKEN")).toBe("abcdef123");
+    await writeEnv("API_TOKEN=zzzzzz999\n");
+    await reload;
+    const second = state.load();
+    expect(state.redactor.redact("zzzzzz999")).toBe("[REDACTED:API_TOKEN]");
+    await second;
+  });
+
+  it("switches to nothing at once when the file has gone", async () => {
+    await writeEnv("API_TOKEN=abcdef123\n");
+    const state = await loaded();
+    await writeConfig({ path: join(agentDir, "gone") });
+    await state.load();
+    expect(state.kind).toBe("missing");
+    expect(state.redactor.active).toBe(false);
+    expect(state.vars.size).toBe(0);
+  });
+});
+
 describe("EnvState.clear", () => {
   it("removes everything", async () => {
     await writeEnv("API_TOKEN=abcdef123\n");

@@ -46,6 +46,15 @@ describe("Redactor.redact", () => {
     expect(redactor({ K: "s3cr3t-value" }).redact(header)).toContain("[REDACTED:K]");
   });
 
+  it("redacts base64 of a 7 character secret embedded at every alignment", () => {
+    const r = redactor({ K: "abc1234" });
+    for (const prefix of ["", "a", "ab", "abc"]) {
+      for (const suffix of ["", "x", "xy", "xyz"]) {
+        expect(r.redact(b64(`${prefix}abc1234${suffix}`))).toContain("[REDACTED:K]");
+      }
+    }
+  });
+
   it("prefers the longest match when secrets overlap", () => {
     const r = redactor({ SHORT: "abcdef", LONG: "abcdefghij" });
     expect(r.redact("abcdefghij")).toBe("[REDACTED:LONG]");
@@ -62,6 +71,15 @@ describe("Redactor.scan", () => {
     const first = r.scan("data s3cr3", false);
     expect(first).toEqual({ out: "data ", rest: "s3cr3" });
     expect(r.scan(`${first.rest}t-value!`, false)).toEqual({ out: "[REDACTED:K]!", rest: "" });
+  });
+
+  it("waits for a longer secret that starts with a shorter one", () => {
+    const r = redactor({ SHORT: "abcdef12", LONG: "abcdef12plus99" });
+    const first = r.scan("x abcdef12", false);
+    expect(first).toEqual({ out: "x ", rest: "abcdef12" });
+    expect(r.scan(`${first.rest}plus99 y`, false)).toEqual({ out: "[REDACTED:LONG] y", rest: "" });
+    expect(r.scan("x abcdef12", true).out).toBe("x [REDACTED:SHORT]");
+    expect(r.scan("abcdef12 more", false).out).toBe("[REDACTED:SHORT] more");
   });
 
   it("releases a held tail that never completes when the input is final", () => {
@@ -114,6 +132,14 @@ describe("RedactStream", () => {
     const bytes = Buffer.from("x pässword-ü y");
     const cut = bytes.indexOf(0xc3) + 1;
     expect(run([bytes.subarray(0, cut), bytes.subarray(cut)], r)).toBe("x [REDACTED:K] y");
+  });
+
+  it("redacts overlapping secrets split across chunks", () => {
+    const r = redactor({ SHORT: "abcdef12", LONG: "abcdef12plus99" });
+    expect(run([Buffer.from("x abcdef12"), Buffer.from("plus99 y")], r)).toBe(
+      "x [REDACTED:LONG] y",
+    );
+    expect(run([Buffer.from("x abcdef12"), Buffer.from(" y")], r)).toBe("x [REDACTED:SHORT] y");
   });
 
   it("flushes a held tail on end", () => {

@@ -22,7 +22,7 @@ const MIN_ENCODED_LENGTH = 8;
 function base64Forms(bytes: Buffer): string[] {
   const forms: string[] = [];
   const skipChars = [0, 2, 3];
-  const trailingChars = [0, 2, 1];
+  const trailingChars = [0, 1, 1];
   for (const offset of [0, 1, 2]) {
     const padded = Buffer.concat([Buffer.alloc(offset, 0x41), bytes]);
     const trim = trailingChars[padded.length % 3] ?? 0;
@@ -94,13 +94,8 @@ export class Redactor {
     while (i < text.length) {
       const candidates = this.byFirstChar.get(text.charAt(i));
       if (candidates) {
-        const hit = candidates.find((variant) => text.startsWith(variant.text, i));
-        if (hit) {
-          out += text.slice(plainStart, i) + hit.label;
-          i += hit.text.length;
-          plainStart = i;
-          continue;
-        }
+        // A longer secret may still be arriving that starts with what is here. Wait for it, so
+        // that a shorter secret which is its prefix does not leave the rest of it behind.
         if (!final) {
           const tail = text.slice(i);
           if (
@@ -111,6 +106,13 @@ export class Redactor {
             out += text.slice(plainStart, i);
             return { out, rest: tail };
           }
+        }
+        const hit = candidates.find((variant) => text.startsWith(variant.text, i));
+        if (hit) {
+          out += text.slice(plainStart, i) + hit.label;
+          i += hit.text.length;
+          plainStart = i;
+          continue;
         }
       }
       i++;

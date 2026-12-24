@@ -36,6 +36,16 @@ function modeFor(key: string, value: string, config: EnvConfig): RedactMode {
   return "exposed";
 }
 
+interface Loaded {
+  config: EnvConfig;
+  warnings: string[];
+  loadedAt: Date;
+  kind: LoadKind;
+  vars: Map<string, string>;
+  entries: EnvEntry[];
+  redactor: Redactor;
+}
+
 export class EnvState {
   config: EnvConfig = defaultConfig();
   vars = new Map<string, string>();
@@ -45,46 +55,69 @@ export class EnvState {
   warnings: string[] = [];
   loadedAt: Date | undefined;
 
-  /** Reads config and env file. Any failure leaves nothing injected (fail closed). */
+  /**
+   * Reads config and env file. Any failure leaves nothing injected (fail closed). The new state is
+   * built on the side and swapped in at once, so redaction never switches off while files are read.
+   */
   async load(project?: ProjectScope): Promise<void> {
-    this.clear();
-    const loaded = await loadConfig(project);
-    this.config = loaded.config;
-    this.warnings = [...loaded.warnings];
-    this.loadedAt = new Date();
+    this.apply(await this.read(project));
+  }
 
-    const { path } = this.config;
+  private async read(project?: ProjectScope): Promise<Loaded> {
+    const loaded = await loadConfig(project);
+    const { config } = loaded;
+    const next: Loaded = {
+      config,
+      warnings: [...loaded.warnings],
+      loadedAt: new Date(),
+      kind: "missing",
+      vars: new Map(),
+      entries: [],
+      redactor: new Redactor(new Map()),
+    };
+    const { path } = config;
     let text: string;
     try {
       const info = await stat(path);
       if (process.platform !== "win32" && info.mode & 0o077) {
-        this.warnings.push(`${path} is readable by other users (chmod 600 recommended)`);
+        next.warnings.push(`${path} is readable by other users (chmod 600 recommended)`);
       }
       text = await readFile(path, "utf8");
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      this.kind = code === "ENOENT" ? "missing" : "error";
-      this.warnings.push(
+      next.kind = code === "ENOENT" ? "missing" : "error";
+      next.warnings.push(
         code === "ENOENT" ? `no env file at ${path}` : `cannot read ${path} (${code ?? "error"})`,
       );
-      return;
+      return next;
     }
 
     const parsed = parseDotenv(text);
     for (const error of parsed.errors) {
-      this.warnings.push(`line ${error.line}: ${error.message}`);
+      next.warnings.push(`line ${error.line}: ${error.message}`);
     }
     const secrets = new Map<string, string>();
     for (const [key, value] of parsed.vars) {
-      const mode = modeFor(key, value, this.config);
+      const mode = modeFor(key, value, config);
       if (mode === "redacted") {
         secrets.set(key, value);
       }
-      this.entries.push({ key, mode, expiresAt: jwtExpiry(value) });
+      next.entries.push({ key, mode, expiresAt: jwtExpiry(value) });
     }
-    this.vars = parsed.vars;
-    this.redactor = new Redactor(secrets);
-    this.kind = "ok";
+    next.vars = parsed.vars;
+    next.redactor = new Redactor(secrets);
+    next.kind = "ok";
+    return next;
+  }
+
+  private apply(next: Loaded): void {
+    this.config = next.config;
+    this.warnings = next.warnings;
+    this.loadedAt = next.loadedAt;
+    this.kind = next.kind;
+    this.vars = next.vars;
+    this.entries = next.entries;
+    this.redactor = next.redactor;
   }
 
   clear(): void {
