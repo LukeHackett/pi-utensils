@@ -33,3 +33,13 @@ runs:
           printf '# Changelog\n\n'
           "$dir/changelog-from-release" -l 2 -d=false -p -e '^v\d+\.\d+\.\d+'
         } > CHANGELOG.md
+        # Pi only recognises a release heading that matches "## [x.y.z]" or "## x.y.z" (digits directly after
+        # the optional bracket), and any other "## " heading ends the current entry. The tool emits
+        # "## [vX.Y.Z](url)", so strip the "v" and the link, drop the anchor and "[Changes]" lines, and demote
+        # the "What's Changed" and "New Contributors" headings from level 2 to level 3.
+        sed -i -E \
+          -e '/^<a id="[^"]*"><\/a>$/d' \
+          -e '/^\[Changes\]\[[^]]*\]$/d' \
+          -e 's/^## \[v([0-9]+\.[0-9]+\.[0-9]+[^]]*)\]\([^)]*\)/## [\1]/' \
+          -e "s/^## (What's Changed|New Contributors)\$/### \1/" \
+          CHANGELOG.md
