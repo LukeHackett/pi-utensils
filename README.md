@@ -30,7 +30,7 @@
 <!-- Core Features -->
 ## Features
 
-- **[Extensions](./docs/extensions/README.md)**: add behaviour to Pi, for example loading the skills and prompts that other agentic tools keep in your repository, or giving commands your secrets without showing them to the model.
+- **[Extensions](./docs/extensions/README.md)**: add behaviour to Pi, for example loading the skills and prompts that other agentic tools keep in your repository.
 - **[Prompts](./docs/prompts/README.md)**: slash commands that you run on demand, such as `/create-skill`.
 - **[Skills](./docs/skills/README.md)**: instructions that Pi loads when a task needs them, covering Git and GitHub, Java and Spring Boot, and code quality.
 
@@ -104,34 +104,6 @@ For each resource type (`extensions`, `skills`, `prompts`):
 - Omit the property to load everything.
 - Use `[]` to load none.
 - Use `!pattern` to exclude matches, for example `"!skills/legacy-skill"`.
-
-### Agent sources
-
-Pi reads skills and prompts from its own folders (`.pi`, `.agents/skills`). The `agent-sources` extension also reads the folders other tools use in your repository, for GitHub Copilot (`github`), OpenCode (`opencode`), and Devin (`devin`). Each skill and prompt is tagged with its source, for example `[github] Review the selected code`.
-
-Nothing loads until you turn a provider on. Add the providers you want to `.pi/pi-utensils.json` (or `~/.pi/agent/pi-utensils.json` for every project):
-
-```json
-{
-  "version": 1,
-  "agentSources": {
-    "providers": ["github", "devin", "opencode"]
-  }
-}
-```
-
-Folders are read from the directory you started Pi in, and only for projects Pi trusts. See the [agent-sources documentation](./docs/extensions/agent-sources/README.md) for the folder layout of each provider, all settings, trust, and troubleshooting.
-
-### Env loader
-
-The `env-loader` extension loads variables from a dotenv file and gives them to the commands Pi runs, without showing the values to the model. It covers the `bash` tool and `!` commands. Put the variables in `~/.pi/agent/env`, restrict the file with `chmod 600`, and restart Pi or run `/reload`:
-
-```text
-CONFLUENCE_TOKEN=eyJ...
-CONFLUENCE_BASE_URL=https://confluence.example.com
-```
-
-Values of names such as `TOKEN` or `SECRET` are replaced by `[REDACTED:NAME]` in output, and tool calls that read the file or dump the environment are blocked. Use `/env list` to see what is loaded, and `/env set` and `/env delete` to change the file from Pi. This is best-effort protection, not a sandbox. See the [env-loader documentation](./docs/extensions/env-loader/README.md) for settings, what is guarded, and the limitations.
 
 ### Local development
 
