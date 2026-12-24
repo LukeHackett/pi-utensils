@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
-import { defaultConfig, type EnvConfig, loadConfig } from "./config.ts";
+import { defaultConfig, type EnvConfig, loadConfig, type ProjectScope } from "./config.ts";
 import { parseDotenv } from "./dotenv.ts";
 import { jwtExpiry, looksLikeJwt } from "./jwt.ts";
 import { Redactor } from "./redactor.ts";
@@ -46,9 +46,9 @@ export class EnvState {
   loadedAt: Date | undefined;
 
   /** Reads config and env file. Any failure leaves nothing injected (fail closed). */
-  async load(): Promise<void> {
+  async load(project?: ProjectScope): Promise<void> {
     this.clear();
-    const loaded = await loadConfig();
+    const loaded = await loadConfig(project);
     this.config = loaded.config;
     this.warnings = [...loaded.warnings];
     this.loadedAt = new Date();

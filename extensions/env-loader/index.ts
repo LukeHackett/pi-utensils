@@ -1,6 +1,7 @@
 import {
   createBashToolDefinition,
   type ExtensionAPI,
+  type ExtensionContext,
   isToolCallEventType,
 } from "@earendil-works/pi-coding-agent";
 import { createEnvOperations } from "./bash-operations.ts";
@@ -8,7 +9,7 @@ import { registerEnvCommand } from "./commands.ts";
 import { defaultEnvPath } from "./config.ts";
 import { filterSearchOutput, PathGuard } from "./guards.ts";
 import { EnvState } from "./state.ts";
-import { expiryMessage, painterFor } from "./ui.ts";
+import { expiryMessage, painterFor, reportWarnings } from "./ui.ts";
 
 const SEARCH_TOOLS = new Set(["grep", "find"]);
 
@@ -26,23 +27,15 @@ export default function envLoader(pi: ExtensionAPI): void {
 
   pi.registerTool(createBashToolDefinition(process.cwd(), { operations }));
 
-  async function load(): Promise<void> {
-    await state.load();
+  async function load(ctx: ExtensionContext): Promise<void> {
+    await state.load({ cwd: ctx.cwd, trusted: ctx.isProjectTrusted() });
     guard = new PathGuard(state.config.path);
   }
 
   pi.on("session_start", async (_event, ctx) => {
-    await load();
-    if (!ctx.hasUI) {
-      return;
-    }
+    await load(ctx);
     const expiry = expiryMessage(state, Date.now(), painterFor(ctx));
-    if (expiry) {
-      ctx.ui.notify(`env: ${expiry}`, "warning");
-    }
-    if (state.kind !== "ok") {
-      ctx.ui.notify(`env: ${state.warnings[state.warnings.length - 1] ?? "not loaded"}`, "warning");
-    }
+    reportWarnings(ctx, expiry ? [...state.warnings, expiry] : state.warnings);
   });
 
   pi.on("session_shutdown", () => {

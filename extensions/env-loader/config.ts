@@ -1,7 +1,12 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { isRecord, readConfigFile, userConfigPath } from "../../lib/config/index.ts";
+import {
+  isRecord,
+  projectConfigPath,
+  readConfigFile,
+  userConfigPath,
+} from "../../lib/config/index.ts";
 
 /** Key that holds this extension's settings in `pi-utensils.json`. */
 export const CONFIG_KEY = "envLoader";
@@ -46,23 +51,25 @@ function stringList(value: unknown): string[] | undefined {
     : undefined;
 }
 
-/** Validates the `envLoader` value. Bad entries are dropped with a warning. */
-export function parseConfig(
+type Settings = Partial<EnvConfig>;
+
+/** Validates the `envLoader` value into the settings it sets. Bad entries are dropped with a warning. */
+function parseSettings(
   raw: unknown,
   configPath: string,
-): { config: EnvConfig; warnings: string[] } {
-  const config = defaultConfig();
+): { settings: Settings; warnings: string[] } {
+  const settings: Settings = {};
   const warnings: string[] = [];
   if (raw === undefined) {
-    return { config, warnings };
+    return { settings, warnings };
   }
   if (!isRecord(raw)) {
     warnings.push(`Ignoring "${CONFIG_KEY}" in ${configPath}: expected an object`);
-    return { config, warnings };
+    return { settings, warnings };
   }
   if (raw.path !== undefined) {
     if (typeof raw.path === "string" && raw.path.trim()) {
-      config.path = resolve(expandHome(raw.path.trim()));
+      settings.path = resolve(expandHome(raw.path.trim()));
     } else {
       warnings.push(`Ignoring "${CONFIG_KEY}.path" in ${configPath}: expected a non-empty string`);
     }
@@ -73,7 +80,7 @@ export function parseConfig(
     }
     const list = stringList(raw[field]);
     if (list) {
-      config[field] = list;
+      settings[field] = list;
     } else {
       warnings.push(`Ignoring "${CONFIG_KEY}.${field}" in ${configPath}: expected a list of names`);
     }
@@ -84,22 +91,120 @@ export function parseConfig(
       continue;
     }
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
-      config[field] = value;
+      settings[field] = value;
     } else {
       warnings.push(
         `Ignoring "${CONFIG_KEY}.${field}" in ${configPath}: expected a non-negative number`,
       );
     }
   }
-  return { config, warnings };
+  return { settings, warnings };
+}
+
+/** Validates the `envLoader` value of the user config. Bad entries are dropped with a warning. */
+export function parseConfig(
+  raw: unknown,
+  configPath: string,
+): { config: EnvConfig; warnings: string[] } {
+  const { settings, warnings } = parseSettings(raw, configPath);
+  return { config: { ...defaultConfig(), ...settings }, warnings };
+}
+
+/** Settings a project may apply. They can only make redaction stricter or change a warning period. */
+export type ProjectSettings = Pick<EnvConfig, "redact" | "minRedactLength" | "expiryWarnDays">;
+
+const USER_ONLY: Record<string, string> = {
+  path: "a repository must not be able to move the env file",
+  expose: "a repository must not be able to switch off redaction",
+};
+
+/** Validates the `envLoader` value of a project config, dropping what a repository may not set. */
+export function parseProjectConfig(
+  raw: unknown,
+  configPath: string,
+): { settings: Partial<ProjectSettings>; warnings: string[] } {
+  const parsed = parseSettings(raw, configPath);
+  const warnings = [...parsed.warnings];
+  for (const [field, reason] of Object.entries(USER_ONLY)) {
+    if (field in parsed.settings) {
+      warnings.push(
+        `Ignoring "${CONFIG_KEY}.${field}" in ${configPath}: it only applies in your user config (${userConfigPath()}), because ${reason}`,
+      );
+    }
+  }
+  const { redact, minRedactLength, expiryWarnDays } = parsed.settings;
+  const settings: Partial<ProjectSettings> = {};
+  if (redact !== undefined) {
+    settings.redact = redact;
+  }
+  if (minRedactLength !== undefined) {
+    settings.minRedactLength = minRedactLength;
+  }
+  if (expiryWarnDays !== undefined) {
+    settings.expiryWarnDays = expiryWarnDays;
+  }
+  return { settings, warnings };
 }
 
 /**
- * Reads the user-level config. Project config is deliberately not read: a repository must not be
- * able to move the env file or switch off redaction.
+ * Applies project settings on top of the user config. `redact` is added to the user's list and
+ * `minRedactLength` can only go down, so a project never weakens redaction.
  */
-export async function loadConfig(): Promise<{ config: EnvConfig; warnings: string[] }> {
-  const file = await readConfigFile(userConfigPath());
-  const parsed = parseConfig(file.sections[CONFIG_KEY], file.path);
-  return { config: parsed.config, warnings: [...file.warnings, ...parsed.warnings] };
+export function applyProjectSettings(
+  config: EnvConfig,
+  settings: Partial<ProjectSettings>,
+  configPath: string,
+): { config: EnvConfig; warnings: string[] } {
+  const warnings: string[] = [];
+  const merged = { ...config };
+  if (settings.redact) {
+    merged.redact = [...new Set([...config.redact, ...settings.redact])];
+  }
+  if (settings.minRedactLength !== undefined) {
+    if (settings.minRedactLength > config.minRedactLength) {
+      warnings.push(
+        `Ignoring "${CONFIG_KEY}.minRedactLength" in ${configPath}: a project can only lower it (your limit is ${config.minRedactLength})`,
+      );
+    } else {
+      merged.minRedactLength = settings.minRedactLength;
+    }
+  }
+  if (settings.expiryWarnDays !== undefined) {
+    merged.expiryWarnDays = settings.expiryWarnDays;
+  }
+  return { config: merged, warnings };
+}
+
+/** The project whose config may be read. Project config is repository content, so it needs trust. */
+export interface ProjectScope {
+  cwd: string;
+  trusted: boolean;
+}
+
+/**
+ * Reads the user config and, for a trusted project, the project config on top of it. For an
+ * untrusted project the file is not applied, and a warning says so when it has settings for us.
+ */
+export async function loadConfig(
+  project?: ProjectScope,
+): Promise<{ config: EnvConfig; warnings: string[] }> {
+  const userFile = await readConfigFile(userConfigPath());
+  const user = parseConfig(userFile.sections[CONFIG_KEY], userFile.path);
+  const warnings = [...userFile.warnings, ...user.warnings];
+  if (!project) {
+    return { config: user.config, warnings };
+  }
+  const projectFile = await readConfigFile(projectConfigPath(project.cwd));
+  if (!project.trusted) {
+    if (projectFile.sections[CONFIG_KEY] !== undefined) {
+      warnings.push(
+        `Ignoring "${CONFIG_KEY}" in ${projectFile.path} because this project is not trusted. Run /trust to apply it`,
+      );
+    }
+    return { config: user.config, warnings };
+  }
+  const parsed = parseProjectConfig(projectFile.sections[CONFIG_KEY], projectFile.path);
+  const applied = applyProjectSettings(user.config, parsed.settings, projectFile.path);
+  warnings.push(...projectFile.warnings, ...parsed.warnings, ...applied.warnings);
+  return { config: applied.config, warnings };
 }

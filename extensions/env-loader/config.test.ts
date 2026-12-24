@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTempDirs } from "../../test/support/fixtures.ts";
 import {
+  applyProjectSettings,
   CONFIG_KEY,
   defaultConfig,
   defaultEnvPath,
   expandHome,
   loadConfig,
   parseConfig,
+  parseProjectConfig,
 } from "./config.ts";
 
 const { makeTempDir } = useTempDirs();
@@ -107,16 +109,107 @@ describe("loadConfig", () => {
     expect(config).toEqual(defaultConfig());
     expect(warnings[0]).toContain("invalid JSON");
   });
+});
 
-  it("ignores project config", async () => {
-    const project = await makeTempDir();
-    await mkdir(join(project, ".pi"), { recursive: true });
+describe("parseProjectConfig", () => {
+  it("accepts the settings a project may apply", () => {
+    expect(
+      parseProjectConfig({ redact: ["A"], minRedactLength: 3, expiryWarnDays: 9 }, "p"),
+    ).toEqual({
+      settings: { redact: ["A"], minRedactLength: 3, expiryWarnDays: 9 },
+      warnings: [],
+    });
+  });
+
+  it.each(["path", "expose"])("ignores %s with a warning that names the user config", (field) => {
+    const value = field === "path" ? "/x/env" : ["A"];
+    const { settings, warnings } = parseProjectConfig({ [field]: value }, "p");
+    expect(settings).toEqual({});
+    expect(warnings).toEqual([
+      expect.stringContaining(
+        `Ignoring "${CONFIG_KEY}.${field}" in p: it only applies in your user config (`,
+      ),
+    ]);
+  });
+
+  it("keeps validation warnings", () => {
+    expect(parseProjectConfig({ redact: "A" }, "p").warnings).toHaveLength(1);
+    expect(parseProjectConfig(undefined, "p")).toEqual({ settings: {}, warnings: [] });
+  });
+});
+
+describe("applyProjectSettings", () => {
+  const base = { ...defaultConfig(), redact: ["A"], minRedactLength: 6 };
+
+  it("adds project names to the user's list without duplicates", () => {
+    const { config } = applyProjectSettings(base, { redact: ["A", "B"] }, "p");
+    expect(config.redact).toEqual(["A", "B"]);
+  });
+
+  it("lets a project lower the minimum length", () => {
+    const { config, warnings } = applyProjectSettings(base, { minRedactLength: 2 }, "p");
+    expect(config.minRedactLength).toBe(2);
+    expect(warnings).toEqual([]);
+  });
+
+  it("ignores a higher minimum length with a warning", () => {
+    const { config, warnings } = applyProjectSettings(base, { minRedactLength: 20 }, "p");
+    expect(config.minRedactLength).toBe(6);
+    expect(warnings).toEqual([expect.stringContaining("a project can only lower it")]);
+  });
+
+  it("takes the project's warning period and leaves everything else", () => {
+    const { config } = applyProjectSettings(base, { expiryWarnDays: 14 }, "p");
+    expect(config).toEqual({ ...base, expiryWarnDays: 14 });
+  });
+});
+
+describe("loadConfig with a project", () => {
+  async function projectWith(section: unknown): Promise<string> {
+    const cwd = await makeTempDir();
+    await mkdir(join(cwd, ".pi"), { recursive: true });
+    await writeFile(join(cwd, ".pi", "pi-utensils.json"), JSON.stringify({ envLoader: section }));
+    return cwd;
+  }
+
+  it("combines the user and project layers for a trusted project", async () => {
     await writeFile(
-      join(project, ".pi", "pi-utensils.json"),
-      JSON.stringify({ [CONFIG_KEY]: { expose: ["A"] } }),
+      join(agentDir, "pi-utensils.json"),
+      JSON.stringify({ envLoader: { redact: ["A"], expiryWarnDays: 1 } }),
     );
-    vi.spyOn(process, "cwd").mockReturnValue(project);
-    expect((await loadConfig()).config.expose).toEqual([]);
-    vi.restoreAllMocks();
+    const cwd = await projectWith({ redact: ["B"], expose: ["C"], expiryWarnDays: 5 });
+    const { config, warnings } = await loadConfig({ cwd, trusted: true });
+    expect(config.redact).toEqual(["A", "B"]);
+    expect(config.expose).toEqual([]);
+    expect(config.expiryWarnDays).toBe(5);
+    expect(warnings).toEqual([expect.stringContaining(`"${CONFIG_KEY}.expose"`)]);
+  });
+
+  it("does not apply an untrusted project's config and says why", async () => {
+    const cwd = await projectWith({ redact: ["B"] });
+    const { config, warnings } = await loadConfig({ cwd, trusted: false });
+    expect(config.redact).toEqual([]);
+    expect(warnings).toEqual([expect.stringContaining("because this project is not trusted")]);
+  });
+
+  it("stays quiet for an untrusted project that has no settings for us", async () => {
+    const cwd = await makeTempDir();
+    expect(await loadConfig({ cwd, trusted: false })).toEqual({
+      config: defaultConfig(),
+      warnings: [],
+    });
+  });
+
+  it("reports an unreadable project file", async () => {
+    const cwd = await makeTempDir();
+    await mkdir(join(cwd, ".pi"), { recursive: true });
+    await writeFile(join(cwd, ".pi", "pi-utensils.json"), "{nope");
+    const { warnings } = await loadConfig({ cwd, trusted: true });
+    expect(warnings[0]).toContain("invalid JSON");
+  });
+
+  it("ignores the project entirely when none is given", async () => {
+    await projectWith({ redact: ["B"] });
+    expect((await loadConfig()).config.redact).toEqual([]);
   });
 });

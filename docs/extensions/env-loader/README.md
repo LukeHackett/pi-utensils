@@ -63,7 +63,7 @@ Names that start with `PI_` are reserved and rejected. A line that cannot be par
 
 The names must be valid variable names, and `PI_` names are reserved, as in the file itself.
 
-When Pi starts, you get a warning if the file is missing or unreadable, or if a token has expired or is about to. A value is treated as a JWT when it has three dot-separated parts and a JSON header. Expiry comes from its `exp` claim.
+When Pi starts, all problems are shown together in one warning: a missing or unreadable file, lines that could not be parsed, loose file permissions, ignored settings, and tokens that have expired or are about to. Without a UI they go to stderr. A value is treated as a JWT when it has three dot-separated parts and a JSON header. Expiry comes from its `exp` claim.
 
 ## Configuration
 
@@ -90,7 +90,18 @@ Settings live under the `envLoader` key of your user config, `~/.pi/agent/pi-ute
 | `minRedactLength` | Number        | `6`               | Values picked by name or JWT shape are not redacted when shorter than this. Not used by `redact`. |
 | `expiryWarnDays`  | Number        | `3`               | Warn when a JWT expires within this many days.                                                    |
 
-Only the user config is read. A project's `.pi/pi-utensils.json` is ignored, because a repository must not be able to move the env file or turn off redaction.
+### Project config
+
+A project can add its own settings in `.pi/pi-utensils.json`, under the same `envLoader` key. A repository is untrusted input, so a project can only make redaction stricter:
+
+| Setting           | In a project file                                                 |
+| ----------------- | ----------------------------------------------------------------- |
+| `redact`          | Added to your list.                                               |
+| `minRedactLength` | Can lower your limit. A higher number is ignored, with a warning. |
+| `expiryWarnDays`  | Replaces your value.                                              |
+| `path`, `expose`  | Ignored, with a warning. They only apply in your user config.     |
+
+The project file is only read for projects Pi trusts. For an untrusted project, a warning says the settings were skipped. Run `/trust` to apply them.
 
 A name is redacted when it contains `TOKEN`, `SECRET`, `KEY`, `PASSWORD`, `PASSWD`, `CREDENTIAL` or `PRIVATE` (any case), or when its value looks like a JWT. Everything else, for example `CONFLUENCE_BASE_URL`, is injected but not redacted.
 

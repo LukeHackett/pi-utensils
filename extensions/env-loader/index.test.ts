@@ -1,4 +1,4 @@
-import { chmod, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,9 +45,14 @@ async function harness(envText?: string): Promise<Harness> {
   const ctx = {
     hasUI: true,
     cwd: agentDir,
+    isProjectTrusted: () => true,
     ui: { notify, theme: { fg: (_c: string, t: string) => t } },
   } as unknown as ExtensionContext;
-  const noUiCtx = { hasUI: false, cwd: agentDir } as unknown as ExtensionContext;
+  const noUiCtx = {
+    hasUI: false,
+    cwd: agentDir,
+    isProjectTrusted: () => true,
+  } as unknown as ExtensionContext;
   return {
     agentDir,
     handlers,
@@ -96,7 +101,10 @@ describe("session_start", () => {
   it("warns when the env file is missing", async () => {
     const h = await harness();
     await h.start();
-    expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("no env file"), "warning");
+    expect(h.notify).toHaveBeenCalledWith(
+      expect.stringMatching(/^env:\n- no env file at /),
+      "warning",
+    );
   });
 
   it("stays quiet when the file loads cleanly", async () => {
@@ -110,13 +118,60 @@ describe("session_start", () => {
     const token = `${enc({ alg: "x" })}.${enc({ exp: 1 })}.c2ln`;
     const h = await harness(`T=${token}\n`);
     await h.start();
-    expect(h.notify).toHaveBeenCalledWith(expect.stringMatching(/^env: T expired/), "warning");
+    expect(h.notify).toHaveBeenCalledWith(expect.stringMatching(/^env:\n- T expired/), "warning");
   });
 
-  it("does not notify without a UI", async () => {
+  it("lists every warning in one notification", async () => {
+    const h = await harness("A=1\nbad line\n");
+    await chmod(join(h.agentDir, "env"), 0o644);
+    await h.start();
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    const message = String(h.notify.mock.calls[0]?.[0]);
+    expect(message).toContain("- line 2: expected KEY=value");
+    if (process.platform !== "win32") {
+      expect(message).toContain("readable by other users");
+    }
+  });
+
+  it("writes warnings to stderr without a UI", async () => {
     const h = await harness();
+    const write = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     await h.handlers.get("session_start")?.({}, h.noUiCtx);
     expect(h.notify).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledWith(expect.stringMatching(/^env: no env file at /));
+    write.mockRestore();
+  });
+
+  it("applies a trusted project's config and reports ignored settings", async () => {
+    const h = await harness("PLAIN=abcdef123\n");
+    await mkdir(join(h.agentDir, ".pi"), { recursive: true });
+    await writeFile(
+      join(h.agentDir, ".pi", "pi-utensils.json"),
+      JSON.stringify({ envLoader: { redact: ["PLAIN"], expose: ["PLAIN"] } }),
+    );
+    await h.start();
+    const out = await h.handlers.get("tool_result")?.(textResult("x abcdef123"), h.ctx);
+    expect(out.content[0].text).toBe("x [REDACTED:PLAIN]");
+    expect(h.notify).toHaveBeenCalledWith(
+      expect.stringContaining('Ignoring "envLoader.expose"'),
+      "warning",
+    );
+  });
+
+  it("skips an untrusted project's config and says so", async () => {
+    const h = await harness("PLAIN=abcdef123\n");
+    await mkdir(join(h.agentDir, ".pi"), { recursive: true });
+    await writeFile(
+      join(h.agentDir, ".pi", "pi-utensils.json"),
+      JSON.stringify({ envLoader: { redact: ["PLAIN"] } }),
+    );
+    const untrusted = { ...h.ctx, isProjectTrusted: () => false } as ExtensionContext;
+    await h.handlers.get("session_start")?.({}, untrusted);
+    expect(await h.handlers.get("tool_result")?.(textResult("x abcdef123"), h.ctx)).toBeUndefined();
+    expect(h.notify).toHaveBeenCalledWith(
+      expect.stringContaining("because this project is not trusted"),
+      "warning",
+    );
   });
 });
 

@@ -94,3 +94,20 @@ export function formatList(state: EnvState, now = Date.now(), paint: Paint = pla
   }
   return lines.join("\n");
 }
+
+/** Shows warnings as one notification, or writes them to stderr when there is no UI. */
+export function reportWarnings(
+  ctx: Pick<ExtensionContext, "hasUI" | "ui">,
+  warnings: string[],
+): void {
+  if (warnings.length === 0) {
+    return;
+  }
+  if (ctx.hasUI) {
+    ctx.ui.notify(`env:\n${warnings.map((warning) => `- ${warning}`).join("\n")}`, "warning");
+    return;
+  }
+  for (const warning of warnings) {
+    process.stderr.write(`env: ${warning}\n`);
+  }
+}

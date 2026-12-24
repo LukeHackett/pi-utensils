@@ -11,7 +11,7 @@ const SUBCOMMANDS = ["list", "reload", "set", "delete"];
 export interface EnvCommandDeps {
   state: EnvState;
   /** Re-reads the config and env file and refreshes everything that depends on them. */
-  load: () => Promise<void>;
+  load: (ctx: ExtensionContext) => Promise<void>;
 }
 
 function describeMode(state: EnvState, key: string): string {
@@ -67,7 +67,7 @@ async function setVariable(
     const fresh = (await readEnvFile(path)) ?? "";
     const result = setVar(fresh, name, value);
     await writeEnvFile(path, result.text);
-    await load();
+    await load(ctx);
     ctx.ui.notify(
       `env: ${result.replaced ? "replaced" : "added"} ${name} (${describeMode(state, name)})`,
       "info",
@@ -114,7 +114,7 @@ async function deleteVariable(
       return;
     }
     await writeEnvFile(path, result.text);
-    await load();
+    await load(ctx);
     ctx.ui.notify(`env: deleted ${name}`, "info");
   } catch (error) {
     ctx.ui.notify(writeFailure(path, error), "warning");
@@ -140,7 +140,7 @@ export function registerEnvCommand(pi: ExtensionAPI, deps: EnvCommandDeps): void
       }
       if (sub === "list" || sub === "reload") {
         if (sub === "reload") {
-          await load();
+          await load(ctx);
         }
         ctx.ui.notify(
           formatList(state, Date.now(), painterFor(ctx)),
